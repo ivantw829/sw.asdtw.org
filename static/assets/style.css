@@ -563,6 +563,18 @@ main {
   border-radius: var(--radius-sm);
 }
 
+.host-website-wrap {
+  margin: 0.75rem 0 0;
+}
+
+.host-website-link {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.925rem;
+  font-weight: 600;
+  padding: 0.2rem 0;
+}
+
 /* 引言區塊 */
 .manifesto-quote {
   margin: 2rem 0;

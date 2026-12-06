@@ -202,7 +202,7 @@ def render_host_website_button(host: dict[str, Any]) -> str:
     if not website:
         return ""
     label = f"造訪 {host['name']} 個人網站"
-    return f'<div style="margin-top: 1rem;">{external_link(website, label, "btn btn-secondary")}</div>'
+    return f'<p class="host-website-wrap">{external_link(website, label, "host-website-link")}</p>'
 
 
 COVER_ALT = (
