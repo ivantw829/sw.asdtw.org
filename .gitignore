@@ -2,3 +2,6 @@ _site/
 .DS_Store
 __pycache__/
 *.pyc
+
+# 社群分享圖由 scripts/make_og.py 在部署時自動產生
+static/assets/og/

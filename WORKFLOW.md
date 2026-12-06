@@ -23,7 +23,8 @@ sw.asdtw.org/
 │       ├── style.css             # 高對比、支援深淺色與字級縮放的樣式表
 │       ├── main.js               # 漸進增強腳本（主題、字級、逐字稿即時搜尋）
 │       ├── cover-800.jpg         # 800×800 網頁展示封面
-│       ├── og-cover.jpg          # 1200×1200 社群分享（OG / Twitter）與 JSON-LD 封面
+│       ├── og-cover.jpg          # 1200×1200 方形封面（JSON-LD 用；找不到 og/ 圖時的分享備援）
+│       ├── og/                   # 1200×630 社群分享預覽圖（site.jpg 全站、<slug>.jpg 單集），部署時由 make_og.py 自動產生，不進 git
 │       ├── favicon.png           # 64×64 瀏覽器圖示
 │       └── apple-touch-icon.png  # 180×180 行動裝置主畫面圖示
 ├── scripts/
@@ -103,6 +104,8 @@ git push
 GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完整逐字稿頁、單集分享頁（`/share/<slug>/`）與 `sitemap.xml` 並部署上線。
 
 > 小提示：每集自動生成的專屬分享頁位於 `https://sw.asdtw.org/share/<slug>/`（例如 `https://sw.asdtw.org/share/ep1/`），專為 IG 限動、Threads、LINE 與 Discord 分享設計，內含所有收聽平台按鈕、一鍵複製連結／推薦文案與社群預覽卡片（Open Graph）。
+
+> **社群分享圖會自動產生**：GitHub Actions 部署時會先執行 `scripts/make_og.py`，依 `meta.json` 為每一集產出 1200×630 分享圖（左側封面、右側單集編號、標題與主持人），再由 `build.py` 套用到單集頁、逐字稿頁與分享頁。這一步若失敗不會中斷部署，分享圖會退回方形封面。想在本機先看圖長怎樣，可執行 `python3 scripts/make_og.py ep1`，產出的圖在 `static/assets/og/`。
 
 ---
 

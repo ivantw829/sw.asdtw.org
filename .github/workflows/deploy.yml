@@ -26,6 +26,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Generate social share images (1200x630)
+        # 失敗時不中斷部署：build.py 會自動退回方形封面作為分享圖
+        continue-on-error: true
+        run: |
+          pip install --quiet pillow
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          echo "Chrome: ${CHROME:-not found}"
+          python3 scripts/make_og.py
+
       - name: Build static site
         run: python3 scripts/build.py --out _site
 

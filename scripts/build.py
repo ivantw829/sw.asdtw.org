@@ -211,6 +211,43 @@ COVER_ALT = (
 )
 
 
+HEAD_VIEWPORT_META = """<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#faf8f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1526" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="format-detection" content="telephone=no">"""
+
+# 字級與深淺主題工具列：手機收合為「顯示設定」按鈕，桌機（有 JS 時）直接展開
+A11Y_PANEL_HTML = """<details class="a11y-panel">
+        <summary class="tool-btn a11y-summary"><span aria-hidden="true">Aa</span> 顯示設定</summary>
+        <div class="a11y-toolbar" role="region" aria-label="閱讀顯示設定">
+          <span class="sr-only">字體大小設定</span>
+          <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
+          <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
+          <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
+          <button type="button" class="tool-btn" id="theme-toggle" aria-pressed="false">深色模式</button>
+        </div>
+      </details>"""
+
+
+def og_image_for(site: dict[str, Any], ep: dict[str, Any] | None = None) -> tuple[str, str]:
+    """回傳社群預覽圖（1200×630）網址與替代文字；單集有專屬圖就用單集圖，否則用全站圖。"""
+    base = site["base_url"].rstrip("/")
+    if ep and (STATIC_DIR / "assets" / "og" / f"{ep['slug']}.jpg").exists():
+        alt = (
+            f"《{site['site_name']}》{ep['number']}「{ep['title']}」分享圖：左側為節目封面，"
+            f"右側深藍底寫有單集編號、標題、主持人與 {site['domain']}"
+        )
+        return f"{base}/assets/og/{ep['slug']}.jpg", alt
+    if (STATIC_DIR / "assets" / "og" / "site.jpg").exists():
+        alt = (
+            f"《{site['site_name']}》Podcast 分享圖：左側為節目封面，右側深藍底寫有節目名稱、"
+            f"「{site['tagline']}」與 {site['domain']}"
+        )
+        return f"{base}/assets/og/site.jpg", alt
+    return f"{base}/assets/og-cover.jpg", COVER_ALT
+
+
 def render_base_html(
     *,
     site: dict[str, Any],
@@ -224,6 +261,7 @@ def render_base_html(
     og_type: str = "website",
     extra_keywords: list[str] | None = None,
     robots_meta: str | None = None,
+    og_episode: dict[str, Any] | None = None,
 ) -> str:
     full_title = (
         f"{page_title}｜{site['site_name']}"
@@ -231,7 +269,8 @@ def render_base_html(
         else f"{site['site_name']}｜{site['tagline']}"
     )
     canonical_url = f"{site['base_url'].rstrip('/')}{canonical_path}"
-    og_image = f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg"
+    og_image, og_alt = og_image_for(site, og_episode)
+    og_height = 1200 if og_image.endswith("og-cover.jpg") else 630
 
     keywords = list(dict.fromkeys(site["keywords"] + (extra_keywords or [])))
     robots_tag = (
@@ -293,7 +332,7 @@ def render_base_html(
 <html lang="{esc(site['language'])}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {HEAD_VIEWPORT_META}
   <title>{esc(full_title)}</title>
   <meta name="description" content="{esc(description)}">
   <meta name="keywords" content="{esc(', '.join(keywords))}">{robots_tag}
@@ -311,15 +350,15 @@ def render_base_html(
   <meta property="og:url" content="{esc(canonical_url)}">
   <meta property="og:image" content="{esc(og_image)}">
   <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="1200">
-  <meta property="og:image:alt" content="{esc(COVER_ALT)}">
+  <meta property="og:image:height" content="{og_height}">
+  <meta property="og:image:alt" content="{esc(og_alt)}">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{esc(full_title)}">
   <meta name="twitter:description" content="{esc(description)}">
   <meta name="twitter:image" content="{esc(og_image)}">
-  <meta name="twitter:image:alt" content="{esc(COVER_ALT)}">
+  <meta name="twitter:image:alt" content="{esc(og_alt)}">
 
   <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -340,19 +379,13 @@ def render_base_html(
         <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
       </div>
 
+      {A11Y_PANEL_HTML}
+
       <nav class="main-nav" aria-label="主導覽列">
         <ul>
           {nav_html}
         </ul>
       </nav>
-
-      <div class="a11y-toolbar" role="region" aria-label="閱讀顯示設定">
-        <span class="sr-only">字體大小設定</span>
-        <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
-        <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
-        <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
-        <button type="button" class="tool-btn" id="theme-toggle" aria-pressed="false">深色模式</button>
-      </div>
     </div>
   </header>
 
@@ -398,6 +431,7 @@ def render_base_html(
     </div>
   </footer>
 
+  <a href="#main-content" class="back-to-top" data-back-to-top hidden><span aria-hidden="true">↑</span> 回到頂端</a>
   <script src="{root_prefix}assets/main.js" defer></script>
 </body>
 </html>
@@ -432,9 +466,9 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
           <h3><a href="episodes/{esc(latest['slug'])}.html">{esc(latest['number'])}：{esc(latest['title'])}</a></h3>
           <p>{esc(latest['summary'])}</p>
           <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
-          <details style="margin-bottom: 1.25rem;">
-            <summary style="cursor: pointer; font-weight: 700;">快速預覽本集章節</summary>
-            <ul style="margin-top: 0.75rem; padding-left: 1.25rem;">
+          <details class="chapter-preview">
+            <summary>快速預覽本集章節</summary>
+            <ul>
               {chapters_preview}
             </ul>
           </details>
@@ -614,7 +648,7 @@ def build_episodes_index_page(
 
     cards_html = "".join(
         f"""
-        <article class="card" data-episode-tags="{esc(','.join(ep['tags']))}" style="margin-bottom: 1.25rem;">
+        <article class="card card-stack" data-episode-tags="{esc(','.join(ep['tags']))}">
           <div class="meta-row">
             <span class="ep-badge">{esc(ep['number'])}</span>
             <time datetime="{esc(ep['date_published'])}">{esc(ep['date_published'])}</time>
@@ -650,7 +684,7 @@ def build_episodes_index_page(
       <div class="filter-bar" role="group" aria-label="依主題標籤篩選單集">
         {filter_buttons}
       </div>
-      <p id="episode-filter-status" class="search-status" aria-live="polite" style="margin-bottom: 1.25rem;"></p>
+      <p id="episode-filter-status" class="search-status filter-status" aria-live="polite"></p>
 
       <section aria-label="所有單集">
         {cards_html}
@@ -702,18 +736,27 @@ def build_episode_detail_page(
         ("soundon", "SoundOn 聲浪收聽", "btn btn-secondary"),
         ("youtube", "YouTube 頻道", "btn btn-secondary"),
     ]
+    more_listen_buttons = []
     for key, btn_label, css_cls in platform_order:
         url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
         if url:
-            listen_buttons.append(external_link(url, btn_label, css_cls))
-    listen_buttons.append(
+            target = listen_buttons if len(listen_buttons) < 3 else more_listen_buttons
+            target.append(external_link(url, btn_label, css_cls))
+    more_listen_buttons.append(
         external_link(site["links"]["discord"]["url"], "到 Discord 討論本集", "btn btn-secondary")
     )
+    more_listen_html = f"""
+          <details class="more-listen">
+            <summary>更多收聽平台與社群</summary>
+            <div class="btn-group">
+              {''.join(more_listen_buttons)}
+            </div>
+          </details>"""
 
     audio_html = ""
     if ep["links"].get("audio_url"):
         audio_html = f"""
-        <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card card-stack">
           <h2 style="font-size: 1.15rem;">線上收聽音檔</h2>
           <audio controls preload="metadata" style="width: 100%;" aria-label="{esc(ep['number'])} {esc(ep['title'])} 音檔播放器">
             <source src="{esc(ep['links']['audio_url'])}" type="audio/mpeg">
@@ -744,7 +787,7 @@ def build_episode_detail_page(
       </nav>
 
       <article>
-        <header style="border-bottom: 2px solid var(--ink); padding-bottom: 1.75rem; margin-bottom: 2rem;">
+        <header class="page-header">
           <div class="meta-row">
             <span class="ep-badge">{esc(ep['number'])}</span>
             <time datetime="{esc(ep['date_published'])}">發布日期：{esc(ep['date_published'])}</time>
@@ -752,10 +795,13 @@ def build_episode_detail_page(
             <span>主持：{esc('、'.join(ep['hosts']))}</span>
           </div>
           <h1>{esc(ep['number'])}：{esc(ep['title'])}</h1>
-          <p class="hero-lead" style="margin-bottom: 1rem;">{esc(ep['summary'])}</p>
+          <p class="hero-lead page-header-lead">{esc(ep['summary'])}</p>
           <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
           <div class="btn-group">
             {''.join(listen_buttons)}
+          </div>
+          {more_listen_html}
+          <div class="btn-group btn-group-secondary">
             <a href="{transcript_rel_url}" class="btn btn-secondary">閱讀完整逐字稿</a>
             <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
           </div>
@@ -763,19 +809,19 @@ def build_episode_detail_page(
 
         {audio_html}
 
-        <section class="card" aria-labelledby="takeaways-heading" style="margin-bottom: 2rem;">
+        <section class="card card-stack" aria-labelledby="takeaways-heading">
           <h2 id="takeaways-heading">本集重點提要</h2>
           <ul class="takeaway-list">
             {takeaways_html}
           </ul>
         </section>
 
-        <section class="card" aria-labelledby="chapters-heading" style="margin-bottom: 2rem;">
+        <section class="card card-stack" aria-labelledby="chapters-heading">
           <h2 id="chapters-heading">本集章節與完整逐字稿</h2>
-          <p style="color: var(--ink-muted); font-size: 0.95rem;">
+          <p class="page-header-note">
             依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）於專屬頁面提供本集完整逐字稿，支援關鍵字搜尋與時間軸切換。點選任一章節可直接跳轉至逐字稿對應段落：
           </p>
-          <nav class="chapter-nav" aria-label="本集章節目錄（連結至完整逐字稿）" style="margin-bottom: 1.25rem;">
+          <nav class="chapter-nav chapter-nav-inline" aria-label="本集章節目錄（連結至完整逐字稿）">
             <ol>
               {chapter_overview_items}
             </ol>
@@ -828,6 +874,7 @@ def build_episode_detail_page(
         main_html=main_html,
         json_ld_list=json_ld,
         og_type="article",
+        og_episode=ep,
         extra_keywords=ep["tags"],
     )
 
@@ -876,7 +923,7 @@ def build_episode_transcript_page(
       </nav>
 
       <article>
-        <header style="border-bottom: 2px solid var(--ink); padding-bottom: 1.5rem; margin-bottom: 2rem;">
+        <header class="page-header">
           <div class="meta-row">
             <span class="ep-badge">{esc(ep['number'])}</span>
             <time datetime="{esc(ep['date_published'])}">發布日期：{esc(ep['date_published'])}</time>
@@ -884,7 +931,7 @@ def build_episode_transcript_page(
             <span>主持：{esc('、'.join(ep['hosts']))}</span>
           </div>
           <h1>{esc(ep['number'])}：{esc(ep['title'])} — 完整逐字稿</h1>
-          <p style="color: var(--ink-muted); font-size: 0.95rem; margin-bottom: 1rem;">
+          <p class="page-header-note">
             依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）提供完整文字逐字稿，可直接使用下方欄位搜尋關鍵字或切換時間軸顯示。
           </p>
           <div class="btn-group">
@@ -894,12 +941,14 @@ def build_episode_transcript_page(
 
         <div class="episode-layout">
           <aside class="episode-sidebar" aria-label="章節目錄">
-            <nav class="chapter-nav" aria-labelledby="toc-heading">
-              <h2 id="toc-heading" style="font-size: 1.15rem; margin-bottom: 0.75rem;">章節快速跳轉</h2>
-              <ol>
-                {chapter_nav_items}
-              </ol>
-            </nav>
+            <details class="toc-details" data-toc-details>
+              <summary class="toc-summary"><span id="toc-heading">章節快速跳轉</span> <span class="toc-count">（{len(chapter_groups)} 章）</span></summary>
+              <nav class="chapter-nav" aria-labelledby="toc-heading">
+                <ol>
+                  {chapter_nav_items}
+                </ol>
+              </nav>
+            </details>
           </aside>
 
           <section aria-labelledby="transcript-heading">
@@ -910,7 +959,7 @@ def build_episode_transcript_page(
                 <label for="transcript-search">搜尋本集逐字稿關鍵字</label>
                 <input type="search" id="transcript-search" placeholder="例如：覺醒浪潮、泛性戀、特殊選才、A 到 B" autocomplete="off">
               </div>
-              <button type="button" id="toggle-timestamps" class="tool-btn" aria-pressed="false" style="min-height: 44px;">隱藏時間軸</button>
+              <button type="button" id="toggle-timestamps" class="tool-btn" aria-pressed="false">隱藏時間軸</button>
               <p id="transcript-search-status" class="search-status" aria-live="polite"></p>
             </div>
 
@@ -960,6 +1009,7 @@ def build_episode_transcript_page(
         main_html=main_html,
         json_ld_list=json_ld,
         og_type="article",
+        og_episode=ep,
         extra_keywords=ep["tags"],
         robots_meta="noai, noimageai",
     )
@@ -971,7 +1021,8 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     base_url = site["base_url"].rstrip("/")
     share_url = f"{base_url}/share/{ep['slug']}/"
     canonical_url = f"{base_url}/episodes/{ep['slug']}.html"
-    og_image = f"{base_url}/assets/og-cover.jpg"
+    og_image, og_alt = og_image_for(site, ep)
+    og_height = 1200 if og_image.endswith("og-cover.jpg") else 630
     full_title = f"{ep['number']}：{ep['title']}｜收聽與分享｜{site['site_name']}"
     og_title = f"{ep['number']}：{ep['title']}｜{site['site_name']}"
     description = ep["summary"]
@@ -1047,7 +1098,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 <html lang="{esc(site['language'])}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {HEAD_VIEWPORT_META}
   <title>{esc(full_title)}</title>
   <meta name="description" content="{esc(description)}">
   <meta name="keywords" content="{esc(', '.join(keywords))}">
@@ -1066,15 +1117,15 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
   <meta property="og:url" content="{esc(share_url)}">
   <meta property="og:image" content="{esc(og_image)}">
   <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="1200">
-  <meta property="og:image:alt" content="{esc(COVER_ALT)}">
+  <meta property="og:image:height" content="{og_height}">
+  <meta property="og:image:alt" content="{esc(og_alt)}">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{esc(og_title)}">
   <meta name="twitter:description" content="{esc(description)}">
   <meta name="twitter:image" content="{esc(og_image)}">
-  <meta name="twitter:image:alt" content="{esc(COVER_ALT)}">
+  <meta name="twitter:image:alt" content="{esc(og_alt)}">
 
   <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1095,13 +1146,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
         <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
       </div>
 
-      <div class="a11y-toolbar" role="region" aria-label="閱讀顯示設定">
-        <span class="sr-only">字體大小設定</span>
-        <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
-        <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
-        <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
-        <button type="button" class="tool-btn" id="theme-toggle" aria-pressed="false">深色模式</button>
-      </div>
+      {A11Y_PANEL_HTML}
     </div>
   </header>
 
@@ -1183,6 +1228,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     </div>
   </footer>
 
+  <a href="#main-content" class="back-to-top" data-back-to-top hidden><span aria-hidden="true">↑</span> 回到頂端</a>
   <script src="{root_prefix}assets/main.js" defer></script>
 </body>
 </html>
@@ -1194,7 +1240,7 @@ def build_about_page(site: dict[str, Any]) -> str:
     dc = site["links"]["discord"]
     host_sections = "".join(
         f"""
-        <article class="card" style="margin-bottom: 1.25rem;">
+        <article class="card card-stack">
           <h3>{esc(h['name'])}</h3>
           <p class="meta-row">{esc(h['role'])}</p>
           <p>{esc(h['bio'])}</p>
