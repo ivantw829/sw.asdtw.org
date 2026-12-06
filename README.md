@@ -2,13 +2,14 @@
 
 > **這裡全是論述，我們沒有感情。**
 
-本專案為 Podcast 節目 **《不是社工的社工》**（[sw.asdtw.org](https://sw.asdtw.org)）的官方靜態網站原始碼，由同名 YouTube 頻道的**馬尾**與 18 歲倡議者**賴奕帆**共同主持。
+本專案為 Podcast 節目 **《不是社工的社工》**（[sw.asdtw.org](https://sw.asdtw.org)）的官方靜態網站原始碼，由同名 YouTube 頻道的**馬尾**與 18 歲倡議者**[賴奕帆](https://me.asdtw.org)**共同主持。
 
 同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。請用我們說了什麼來認識我們，而不是學經歷或智商。
 
 - ▶ **SoundOn 聲浪**：[前往收聽](https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67)
 - ▶ **Spotify**：[前往收聽](https://open.spotify.com/show/2hmCsmkuCeb4Tv3nypqdVI)
 - ▶ **KKBOX**：[前往收聽](https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj)
+- ▶ **YouTube Music**：[前往收聽](https://music.youtube.com/playlist?list=PLMJuRWEq_T2E)
 - ▶ **YouTube 頻道**：[不是社工的社工](https://www.youtube.com/@nonsocialworker)
 - ▶ **Discord 社群**：[加入群組一起聊天](https://discord.gg/YJqMPd3Aep)
 
@@ -56,6 +57,7 @@ python3 -m http.server 8000 --directory _site
 ├── static/assets/               # CSS、漸進增強 JS、最佳化封面與 Favicon
 ├── scripts/build.py             # Python 3 靜態網站產生器
 ├── .github/workflows/deploy.yml # GitHub Pages 自動建置與部署設定
+├── LICENSE                      # 著作權聲明（All Rights Reserved）
 └── WORKFLOW.md                  # 完整部署、新單集上架 SOP、SEO 與無障礙檢測手冊
 ```
 
@@ -64,3 +66,11 @@ python3 -m http.server 8000 --directory _site
 ## 完整工作流程
 
 關於首次部署到 GitHub Pages、自訂網域 `sw.asdtw.org` 設定、每次上架新單集與 `.srt` 逐字稿的 SOP，以及 SEO／無障礙 2.1 AA 檢測步驟，請參閱 [WORKFLOW.md](./WORKFLOW.md)。
+
+---
+
+## 授權條款（License）
+
+© 2026 不是社工的社工 Podcast. 保留所有權利（All Rights Reserved）。
+
+本專案之所有原始碼、視覺與品牌素材、逐字稿、文案與音訊內容皆未授權任何形式之重製、改作、散布、商用或 AI／機器學習訓練。詳情請參閱 [LICENSE](./LICENSE)。

@@ -221,12 +221,23 @@ p {
 }
 
 .site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
   font-family: var(--font-serif);
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--ink);
   text-decoration: none;
   letter-spacing: 0.04em;
+}
+
+.brand-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  display: block;
 }
 
 .site-brand:hover {

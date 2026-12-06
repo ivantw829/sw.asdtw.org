@@ -9,7 +9,8 @@
 ```text
 sw.asdtw.org/
 ├── brand/
-│   └── Podcast_4000x4000.png     # 原始 4000×4000 封面母檔（不直接發佈至網站）
+│   ├── Podcast_4000x4000.png     # 原始 4000×4000 封面母檔（不直接發佈至網站）
+│   └── icon.png                  # 原始網站主要 Icon 母檔（產出 favicon 與 apple-touch-icon）
 ├── data/
 │   └── site.json                 # 全站設定（節目簡介、主持人、收聽與社群連結、SEO 關鍵字）
 ├── content/
@@ -116,8 +117,8 @@ GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、`site
 ### 上線後建議執行：
 1. **註冊 Google Search Console**：驗證 `sw.asdtw.org` 並提交 `https://sw.asdtw.org/sitemap.xml`。
 2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁。
-3. **更新封面圖流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）、`og-cover.jpg`（1200px）、`apple-touch-icon.png`（180px）與 `favicon.png`（64px）。
-4. **新增串流平台**：目前已在 `data/site.json` 整合 SoundOn、Spotify、KKBOX、YouTube 與 Discord；未來上架 Apple Podcasts 或填入 RSS Feed 後，更新 `data/site.json` 並推送即自動顯示。
+3. **更新封面與 Icon 流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）與 `og-cover.jpg`（1200px）；若更換 `brand/icon.png`，則重新產出 `apple-touch-icon.png`（180px）與 `favicon.png`（64px）。
+4. **新增串流平台**：目前已在 `data/site.json` 整合 SoundOn、Spotify、KKBOX、YouTube Music、YouTube 與 Discord；未來上架 Apple Podcasts 或填入 RSS Feed 後，更新 `data/site.json` 並推送即自動顯示。
 
 ---
 

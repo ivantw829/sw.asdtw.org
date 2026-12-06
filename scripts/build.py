@@ -178,7 +178,7 @@ def group_cues_by_chapters(
 
 def get_podcast_platforms(site: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """回傳已設定網址的 Podcast 收聽平台清單。"""
-    order = ["soundon", "spotify", "kkbox", "apple_podcasts", "youtube"]
+    order = ["soundon", "spotify", "kkbox", "youtube_music", "apple_podcasts", "youtube"]
     result = []
     for key in order:
         item = site["links"].get(key)
@@ -222,6 +222,7 @@ def render_base_html(
     json_ld_list: list[dict[str, Any]],
     og_type: str = "website",
     extra_keywords: list[str] | None = None,
+    robots_meta: str | None = None,
 ) -> str:
     full_title = (
         f"{page_title}｜{site['site_name']}"
@@ -232,6 +233,11 @@ def render_base_html(
     og_image = f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg"
 
     keywords = list(dict.fromkeys(site["keywords"] + (extra_keywords or [])))
+    robots_tag = (
+        f'\n  <meta name="robots" content="{esc(robots_meta)}">'
+        if robots_meta
+        else ""
+    )
     json_ld_scripts = "\n  ".join(
         f'<script type="application/ld+json">\n{json.dumps(obj, ensure_ascii=False, indent=2)}\n  </script>'
         for obj in json_ld_list
@@ -264,10 +270,11 @@ def render_base_html(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{esc(full_title)}</title>
   <meta name="description" content="{esc(description)}">
-  <meta name="keywords" content="{esc(', '.join(keywords))}">
+  <meta name="keywords" content="{esc(', '.join(keywords))}">{robots_tag}
   <link rel="canonical" href="{esc(canonical_url)}">
-  <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png">
+  <link rel="icon" href="{root_prefix}favicon.ico?v=2" sizes="32x32">
+  <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png?v=2">
 
   <!-- Open Graph / Social SEO -->
   <meta property="og:type" content="{esc(og_type)}">
@@ -304,7 +311,7 @@ def render_base_html(
     <div class="container header-inner">
       <div class="brand-group">
         <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
-        <a href="{root_prefix}index.html" class="site-brand">{esc(site['site_name'])}</a>
+        <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
       </div>
 
       <nav class="main-nav" aria-label="主導覽列">
@@ -406,7 +413,8 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             </ul>
           </details>
           <div class="btn-group">
-            <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary">閱讀本集重點與完整逐字稿</a>
+            <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
+            <a href="transcripts/{esc(latest['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
             {external_link(latest['links']['youtube'], '前往 YouTube 收聽', 'btn btn-secondary')}
           </div>
         </article>
@@ -590,7 +598,10 @@ def build_episodes_index_page(
           <ul class="tag-list" aria-label="單集主題標籤">
             {''.join(f'<li class="tag">{esc(t)}</li>' for t in ep['tags'])}
           </ul>
-          <a href="{esc(ep['slug'])}.html" class="btn btn-primary">閱讀重點與完整逐字稿</a>
+          <div class="btn-group">
+            <a href="{esc(ep['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
+            <a href="../transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
+          </div>
         </article>"""
         for ep in episodes
     )
@@ -657,6 +668,7 @@ def build_episode_detail_page(
         ("soundon", "SoundOn 收聽", "btn btn-primary"),
         ("spotify", "Spotify 收聽", "btn btn-secondary"),
         ("kkbox", "KKBOX 收聽", "btn btn-secondary"),
+        ("youtube_music", "YouTube Music 收聽", "btn btn-secondary"),
         ("apple_podcasts", "Apple Podcasts", "btn btn-secondary"),
         ("youtube", "YouTube 頻道", "btn btn-secondary"),
     ]
@@ -680,34 +692,17 @@ def build_episode_detail_page(
         </div>
         """
 
-    chapter_nav_items = "".join(
+    transcript_rel_url = f"../transcripts/{esc(ep['slug'])}.html"
+    chapter_overview_items = "".join(
         f"""
         <li>
-          <a href="#{esc(ch['id'])}">
+          <a href="{transcript_rel_url}#{esc(ch['id'])}">
             <span class="chapter-time">{esc(ch['start'])}</span>
             <span>{esc(ch['title'])}</span>
           </a>
         </li>"""
         for ch in chapter_groups
     )
-
-    transcript_sections = []
-    for ch in chapter_groups:
-        blocks = "".join(
-            f"""
-            <div class="transcript-block">
-              <time class="transcript-time">{esc(p['time_label'])}</time>
-              <p class="transcript-text">{esc(p['text'])}</p>
-            </div>"""
-            for p in ch["paragraphs"]
-        )
-        transcript_sections.append(
-            f"""
-          <section class="transcript-chapter" id="{esc(ch['id'])}" aria-labelledby="{esc(ch['id'])}-title">
-            <h3 id="{esc(ch['id'])}-title">{esc(ch['start'])}｜{esc(ch['title'])}</h3>
-            {blocks}
-          </section>"""
-        )
 
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
@@ -731,6 +726,7 @@ def build_episode_detail_page(
           <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
           <div class="btn-group">
             {''.join(listen_buttons)}
+            <a href="{transcript_rel_url}" class="btn btn-secondary">閱讀完整逐字稿</a>
           </div>
         </header>
 
@@ -743,36 +739,20 @@ def build_episode_detail_page(
           </ul>
         </section>
 
-        <div class="episode-layout">
-          <aside class="episode-sidebar" aria-label="章節目錄">
-            <nav class="chapter-nav" aria-labelledby="toc-heading">
-              <h2 id="toc-heading" style="font-size: 1.15rem; margin-bottom: 0.75rem;">章節快速跳轉</h2>
-              <ol>
-                {chapter_nav_items}
-              </ol>
-            </nav>
-          </aside>
-
-          <section aria-labelledby="transcript-heading">
-            <h2 id="transcript-heading">完整逐字稿</h2>
-            <p style="color: var(--ink-muted); font-size: 0.95rem;">
-              依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）提供完整文字逐字稿，可直接使用下方欄位搜尋關鍵字或切換時間軸顯示。
-            </p>
-
-            <div class="transcript-controls" role="search" aria-label="逐字稿搜尋與顯示控制">
-              <div class="search-field">
-                <label for="transcript-search">搜尋本集逐字稿關鍵字</label>
-                <input type="search" id="transcript-search" placeholder="例如：覺醒浪潮、泛性戀、特殊選才、A 到 B" autocomplete="off">
-              </div>
-              <button type="button" id="toggle-timestamps" class="tool-btn" aria-pressed="false" style="min-height: 44px;">隱藏時間軸</button>
-              <p id="transcript-search-status" class="search-status" aria-live="polite"></p>
-            </div>
-
-            <div id="transcript-content">
-              {''.join(transcript_sections)}
-            </div>
-          </section>
-        </div>
+        <section class="card" aria-labelledby="chapters-heading" style="margin-bottom: 2rem;">
+          <h2 id="chapters-heading">本集章節與完整逐字稿</h2>
+          <p style="color: var(--ink-muted); font-size: 0.95rem;">
+            依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）於專屬頁面提供本集完整逐字稿，支援關鍵字搜尋與時間軸切換。點選任一章節可直接跳轉至逐字稿對應段落：
+          </p>
+          <nav class="chapter-nav" aria-label="本集章節目錄（連結至完整逐字稿）" style="margin-bottom: 1.25rem;">
+            <ol>
+              {chapter_overview_items}
+            </ol>
+          </nav>
+          <div class="btn-group">
+            <a href="{transcript_rel_url}" class="btn btn-primary">前往閱讀完整逐字稿</a>
+          </div>
+        </section>
       </article>
     """
 
@@ -818,6 +798,139 @@ def build_episode_detail_page(
         json_ld_list=json_ld,
         og_type="article",
         extra_keywords=ep["tags"],
+    )
+
+
+def build_episode_transcript_page(
+    site: dict[str, Any], ep: dict[str, Any], chapter_groups: list[dict[str, Any]]
+) -> str:
+    chapter_nav_items = "".join(
+        f"""
+        <li>
+          <a href="#{esc(ch['id'])}">
+            <span class="chapter-time">{esc(ch['start'])}</span>
+            <span>{esc(ch['title'])}</span>
+          </a>
+        </li>"""
+        for ch in chapter_groups
+    )
+
+    transcript_sections = []
+    for ch in chapter_groups:
+        blocks = "".join(
+            f"""
+            <div class="transcript-block">
+              <time class="transcript-time">{esc(p['time_label'])}</time>
+              <p class="transcript-text">{esc(p['text'])}</p>
+            </div>"""
+            for p in ch["paragraphs"]
+        )
+        transcript_sections.append(
+            f"""
+          <section class="transcript-chapter" id="{esc(ch['id'])}" aria-labelledby="{esc(ch['id'])}-title">
+            <h3 id="{esc(ch['id'])}-title">{esc(ch['start'])}｜{esc(ch['title'])}</h3>
+            {blocks}
+          </section>"""
+        )
+
+    ep_rel_url = f"../episodes/{esc(ep['slug'])}.html"
+    main_html = f"""
+      <nav class="breadcrumb" aria-label="目前位置">
+        <ol>
+          <li><a href="../index.html">首頁</a></li>
+          <li><a href="../episodes/index.html">單集列表</a></li>
+          <li><a href="{ep_rel_url}">{esc(ep['number'])}：{esc(ep['title'])}</a></li>
+          <li aria-current="page">完整逐字稿</li>
+        </ol>
+      </nav>
+
+      <article>
+        <header style="border-bottom: 2px solid var(--ink); padding-bottom: 1.5rem; margin-bottom: 2rem;">
+          <div class="meta-row">
+            <span class="ep-badge">{esc(ep['number'])}</span>
+            <time datetime="{esc(ep['date_published'])}">發布日期：{esc(ep['date_published'])}</time>
+            <span>片長：{esc(ep['duration'])}</span>
+            <span>主持：{esc('、'.join(ep['hosts']))}</span>
+          </div>
+          <h1>{esc(ep['number'])}：{esc(ep['title'])} — 完整逐字稿</h1>
+          <p style="color: var(--ink-muted); font-size: 0.95rem; margin-bottom: 1rem;">
+            依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）提供完整文字逐字稿，可直接使用下方欄位搜尋關鍵字或切換時間軸顯示。
+          </p>
+          <div class="btn-group">
+            <a href="{ep_rel_url}" class="btn btn-secondary">← 返回單集簡介與收聽連結</a>
+          </div>
+        </header>
+
+        <div class="episode-layout">
+          <aside class="episode-sidebar" aria-label="章節目錄">
+            <nav class="chapter-nav" aria-labelledby="toc-heading">
+              <h2 id="toc-heading" style="font-size: 1.15rem; margin-bottom: 0.75rem;">章節快速跳轉</h2>
+              <ol>
+                {chapter_nav_items}
+              </ol>
+            </nav>
+          </aside>
+
+          <section aria-labelledby="transcript-heading">
+            <h2 id="transcript-heading">完整逐字稿</h2>
+
+            <div class="transcript-controls" role="search" aria-label="逐字稿搜尋與顯示控制">
+              <div class="search-field">
+                <label for="transcript-search">搜尋本集逐字稿關鍵字</label>
+                <input type="search" id="transcript-search" placeholder="例如：覺醒浪潮、泛性戀、特殊選才、A 到 B" autocomplete="off">
+              </div>
+              <button type="button" id="toggle-timestamps" class="tool-btn" aria-pressed="false" style="min-height: 44px;">隱藏時間軸</button>
+              <p id="transcript-search-status" class="search-status" aria-live="polite"></p>
+            </div>
+
+            <div id="transcript-content">
+              {''.join(transcript_sections)}
+            </div>
+          </section>
+        </div>
+      </article>
+    """
+
+    ep_url = f"{site['base_url']}/episodes/{ep['slug']}.html"
+    transcript_url = f"{site['base_url']}/transcripts/{ep['slug']}.html"
+    json_ld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": f"{ep['number']}：{ep['title']} 完整逐字稿",
+            "description": f"《{site['site_name']}》{ep['number']}「{ep['title']}」完整逐字稿。",
+            "url": transcript_url,
+            "inLanguage": site["language"],
+            "isPartOf": {
+                "@type": "PodcastEpisode",
+                "name": f"{ep['number']}：{ep['title']}",
+                "url": ep_url,
+            },
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "首頁", "item": site["base_url"]},
+                {"@type": "ListItem", "position": 2, "name": "單集列表", "item": f"{site['base_url']}/episodes/"},
+                {"@type": "ListItem", "position": 3, "name": f"{ep['number']}：{ep['title']}", "item": ep_url},
+                {"@type": "ListItem", "position": 4, "name": "完整逐字稿", "item": transcript_url},
+            ],
+        },
+    ]
+
+    return render_base_html(
+        site=site,
+        page_title=f"{ep['number']}：{ep['title']} 完整逐字稿",
+        description=f"《{site['site_name']}》{ep['number']}「{ep['title']}」完整無障礙文字逐字稿。",
+        canonical_path=f"/transcripts/{ep['slug']}.html",
+        current_nav="episodes",
+        root_prefix="../",
+        main_html=main_html,
+        json_ld_list=json_ld,
+        og_type="article",
+        extra_keywords=ep["tags"],
+        robots_meta="noai, noimageai",
     )
 
 
@@ -900,10 +1013,10 @@ def build_accessibility_page(
     site: dict[str, Any], episodes: list[dict[str, Any]]
 ) -> str:
     ep_links = "".join(
-        f'<li><a href="episodes/{esc(ep["slug"])}.html">{esc(ep["number"])}：{esc(ep["title"])}（含完整逐字稿）</a></li>'
+        f'<li><a href="episodes/{esc(ep["slug"])}.html">{esc(ep["number"])}：{esc(ep["title"])}</a>（<a href="transcripts/{esc(ep["slug"])}.html">完整逐字稿</a>）</li>'
         for ep in episodes
     )
-    dc = site["links"]["discord"]
+    email = site.get("email", "sw@asdtw.org")
 
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
@@ -990,7 +1103,7 @@ def build_accessibility_page(
         <section class="section" aria-labelledby="feedback-heading">
           <h2 id="feedback-heading">無障礙體驗回饋</h2>
           <p>
-            若您在瀏覽本網站或使用輔助科技時遇到任何操作障礙，歡迎透過 {external_link(dc['url'], 'Discord 社群')} 告知我們，我們會盡速改善。
+            若您在瀏覽本網站或使用輔助科技時遇到任何操作障礙，歡迎寄信至 <a href="mailto:{esc(email)}">{esc(email)}</a> 告知我們，我們會盡速改善。
           </p>
         </section>
       </div>
@@ -1031,6 +1144,9 @@ def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> s
         urls.append(
             (f"{base}/episodes/{ep['slug']}.html", ep["date_published"], "0.9")
         )
+        urls.append(
+            (f"{base}/transcripts/{ep['slug']}.html", ep["date_published"], "0.8")
+        )
 
     entries = "\n".join(
         f"""  <url>
@@ -1045,6 +1161,58 @@ def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> s
 {entries}
 </urlset>
 """
+
+
+AI_CRAWLER_USER_AGENTS = [
+    "GPTBot",
+    "ChatGPT-User",
+    "OAI-SearchBot",
+    "ClaudeBot",
+    "Claude-Web",
+    "Claude-SearchBot",
+    "Claude-User",
+    "anthropic-ai",
+    "Google-Extended",
+    "Google-CloudVertexBot",
+    "PerplexityBot",
+    "Perplexity-User",
+    "Applebot-Extended",
+    "Meta-ExternalAgent",
+    "Meta-ExternalFetcher",
+    "FacebookBot",
+    "Amazonbot",
+    "CCBot",
+    "Bytespider",
+    "cohere-ai",
+    "cohere-training-data-crawler",
+    "MistralAI-User",
+    "DuckAssistBot",
+    "AI2Bot",
+    "Ai2Bot-Dolma",
+    "Diffbot",
+    "YouBot",
+    "Timpibot",
+    "omgili",
+    "omgilibot",
+    "Webzio-Extended",
+    "PetalBot",
+    "PanguBot",
+]
+
+
+def build_robots_txt(site: dict[str, Any]) -> str:
+    ai_agents_block = "\n".join(f"User-agent: {ua}" for ua in AI_CRAWLER_USER_AGENTS)
+    return (
+        "# 允許一般搜尋引擎（Google、Bing 等）完整索引全站與逐字稿（維持 SEO）\n"
+        "User-agent: *\n"
+        "Allow: /\n\n"
+        "# 允許 AI 爬蟲爬取網站主體內容（首頁、關於我們、單集簡介與重點提要），\n"
+        "# 但禁止爬取 /transcripts/ 下的完整逐字稿\n"
+        f"{ai_agents_block}\n"
+        "Disallow: /transcripts/\n"
+        "Allow: /\n\n"
+        f"Sitemap: {site['base_url'].rstrip('/')}/sitemap.xml\n"
+    )
 
 
 def build_site(out_dir: Path) -> None:
@@ -1070,6 +1238,7 @@ def build_site(out_dir: Path) -> None:
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "episodes").mkdir(parents=True, exist_ok=True)
+    (out_dir / "transcripts").mkdir(parents=True, exist_ok=True)
 
     # 複製靜態資源
     if STATIC_DIR.exists():
@@ -1087,6 +1256,10 @@ def build_site(out_dir: Path) -> None:
             build_episode_detail_page(site, ep, episode_transcripts[ep["slug"]]),
             encoding="utf-8",
         )
+        (out_dir / "transcripts" / f"{ep['slug']}.html").write_text(
+            build_episode_transcript_page(site, ep, episode_transcripts[ep["slug"]]),
+            encoding="utf-8",
+        )
     (out_dir / "about.html").write_text(build_about_page(site), encoding="utf-8")
     (out_dir / "accessibility.html").write_text(
         build_accessibility_page(site, episodes), encoding="utf-8"
@@ -1097,7 +1270,7 @@ def build_site(out_dir: Path) -> None:
         build_sitemap_xml(site, episodes), encoding="utf-8"
     )
     (out_dir / "robots.txt").write_text(
-        f"User-agent: *\nAllow: /\n\nSitemap: {site['base_url'].rstrip('/')}/sitemap.xml\n",
+        build_robots_txt(site),
         encoding="utf-8",
     )
     if site.get("domain"):
