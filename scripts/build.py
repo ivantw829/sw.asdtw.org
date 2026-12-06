@@ -196,6 +196,14 @@ def external_link(url: str, label: str, css_class: str = "") -> str:
     )
 
 
+def render_host_website_button(host: dict[str, Any]) -> str:
+    website = host.get("website")
+    if not website:
+        return ""
+    label = f"造訪 {host['name']} 個人網站"
+    return f'<div style="margin-top: 1rem;">{external_link(website, label, "btn btn-secondary")}</div>'
+
+
 COVER_ALT = (
     "《不是社工的社工》Podcast 封面：黃底深藍雙色設計，中央寫有「不是社工的社工」與「帶你用不同的觀點看世界」，"
     "背景搭配性別、女性主義、社會學、心理學、哲學、政治、社會議題等關鍵字，下方為兩位主持人肖像插畫"
@@ -296,7 +304,7 @@ def render_base_html(
     <div class="container header-inner">
       <div class="brand-group">
         <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
-        <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="28" height="28" class="brand-icon" aria-hidden="true">{esc(site['site_name'])}</a>
+        <a href="{root_prefix}index.html" class="site-brand">{esc(site['site_name'])}</a>
       </div>
 
       <nav class="main-nav" aria-label="主導覽列">
@@ -351,7 +359,7 @@ def render_base_html(
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© {year} {esc(site['site_name'])} Podcast.</span>
+        <span>© {year} {esc(site['site_name'])} Podcast. 保留所有權利。</span>
         <span>本網站依無障礙網頁開發規範 2.1 版 AA 級原則建置。</span>
       </div>
     </div>
@@ -432,6 +440,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
           <ul class="tag-list" aria-label="{esc(host['name'])}關注領域">
             {''.join(f'<li class="tag">{esc(f)}</li>' for f in host['focus'])}
           </ul>
+          {render_host_website_button(host)}
         </article>"""
         for host in site["hosts"]
     )
@@ -465,6 +474,10 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
           </div>
           <figure class="hero-cover-wrap">
             <img src="assets/cover-800.jpg" alt="{esc(COVER_ALT)}" width="800" height="800" fetchpriority="high" decoding="async" class="hero-cover">
+            <figcaption class="hero-cover-caption">
+              <span>PODCAST</span>
+              <span>馬尾 × 賴奕帆</span>
+            </figcaption>
           </figure>
         </div>
       </section>
@@ -530,7 +543,12 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             "image": f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg",
             "inLanguage": site["language"],
             "author": [
-                {"@type": "Person", "name": h["name"], "description": h["role"]}
+                {
+                    "@type": "Person",
+                    "name": h["name"],
+                    "description": h["role"],
+                    **({"url": h["website"]} if h.get("website") else {}),
+                }
                 for h in site["hosts"]
             ],
             "sameAs": [item["url"] for _, item in get_podcast_platforms(site)] + [dc["url"]],
@@ -816,6 +834,7 @@ def build_about_page(site: dict[str, Any]) -> str:
           <ul class="tag-list">
             {''.join(f'<li class="tag">{esc(f)}</li>' for f in h['focus'])}
           </ul>
+          {render_host_website_button(h)}
         </article>"""
         for h in site["hosts"]
     )
