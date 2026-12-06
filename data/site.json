@@ -42,7 +42,8 @@
     "youtube_music": {
       "label": "YouTube Music",
       "url": "https://music.youtube.com/playlist?list=PLMJuRWEq_T2E",
-      "description": "在 YouTube Music 收聽完整 Podcast 播放清單"
+      "description": "在 YouTube Music 收聽完整 Podcast 播放清單",
+      "has_cc": true
     },
     "spotify": {
       "label": "Spotify",
@@ -67,7 +68,8 @@
     "youtube": {
       "label": "YouTube 頻道",
       "url": "https://www.youtube.com/@nonsocialworker",
-      "description": "搜尋「不是社工的社工」，觀看更多議題評論與延伸影片"
+      "description": "搜尋「不是社工的社工」，觀看更多議題評論與延伸影片",
+      "has_cc": true
     },
     "discord": {
       "label": "Discord 社群",

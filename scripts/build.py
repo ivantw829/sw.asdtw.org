@@ -517,7 +517,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
     listen_cards = "".join(
         f"""
         <article class="card{' card-listen-primary' if key == 'youtube_music' else ''}">
-          <h3>{esc(item['label'])}</h3>
+          <h3>{esc(item['label'])}{'<span class="cc-badge">提供 CC 字幕</span>' if item.get('has_cc') else ''}</h3>
           <p>{esc(item['description'])}</p>
           {external_link(item['url'], f"前往 {item['label']}" if key == 'youtube' else f"前往 {item['label']} 收聽", 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary')}
         </article>"""
@@ -556,6 +556,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
         <div class="section-header">
           <h2 id="listen-heading">在哪裡收聽？</h2>
         </div>
+        <p class="cc-note"><strong>CC 字幕說明：</strong>僅於 <strong>YouTube</strong> 與 <strong>YouTube Music</strong> 平台收聽提供 CC 字幕；其他 Podcast 平台無內建字幕，歡迎搭配本站各單集的完整逐字稿閱讀。</p>
         <div class="grid-2">
           {listen_cards}
         </div>
@@ -801,6 +802,7 @@ def build_episode_detail_page(
             {''.join(listen_buttons)}
           </div>
           {more_listen_html}
+          <p class="cc-note-inline">註：僅於 YouTube 與 YouTube Music 平台收聽提供 CC 字幕。</p>
           <div class="btn-group btn-group-secondary">
             <a href="{transcript_rel_url}" class="btn btn-secondary">閱讀完整逐字稿</a>
             <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
@@ -1176,6 +1178,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 
         <section class="share-section" aria-labelledby="share-listen-heading">
           <h2 id="share-listen-heading" class="share-section-title">選擇平台收聽</h2>
+          <p class="cc-note">僅於 <strong>YouTube</strong> 與 <strong>YouTube Music</strong> 平台收聽提供 CC 字幕。</p>
           <ul class="share-platform-list">
             {''.join(platform_items)}
           </ul>
@@ -1289,6 +1292,7 @@ def build_about_page(site: dict[str, Any]) -> str:
             {''.join(external_link(item['url'], '前往 YouTube Music 收聽' if key == 'youtube_music' else item['label'], 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary') for key, item in get_podcast_platforms(site))}
             {external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn btn-secondary')}
           </div>
+          <p class="cc-note-inline">註：僅於 YouTube 與 YouTube Music 平台收聽提供 CC 字幕。</p>
         </section>
 
         <section class="section" aria-labelledby="about-contact">
@@ -1390,6 +1394,7 @@ def build_accessibility_page(
           <h2 id="a11y-features-heading">本網站落實的無障礙設計項目</h2>
           <ul>
             <li><strong>完整音訊文字替代方案（WCAG 1.2.1）：</strong>每一集 Podcast 皆提供分章節、附時間軸且支援關鍵字即時篩選的完整逐字稿。</li>
+            <li><strong>平台 CC 字幕說明：</strong>若需搭配同步字幕收聽，目前僅於 YouTube 與 YouTube Music 平台提供 CC 字幕；使用其他 Podcast 平台收聽時，建議搭配本站各單集之完整逐字稿。</li>
             <li><strong>高對比色彩與雙主題（WCAG 1.4.3 / 1.4.11）：</strong>淺色與深色模式之內文對比度皆遠高於 4.5:1，互動元件邊框與焦點指示亦大於 3:1。</li>
             <li><strong>彈性字級與響應式重排（WCAG 1.4.4 / 1.4.10）：</strong>全站採用相對單位 <code>rem</code>，支援瀏覽器縮放至 200% 及 320px 寬度無水平捲軸，並內建「標準／大／特大」字級切換。</li>
             <li><strong>完整鍵盤操作與清晰焦點（WCAG 2.1.1 / 2.4.7）：</strong>所有按鈕、連結與搜尋欄皆可透過鍵盤操作，並具備高辨識度的焦點外框（Focus Ring）。</li>

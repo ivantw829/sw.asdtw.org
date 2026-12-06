@@ -1213,6 +1213,37 @@ kbd {
   margin-top: 0.75rem;
 }
 
+/* CC 字幕提示與標記 */
+.cc-note {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--surface-alt);
+  border-left: 4px solid var(--gold);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 0.94rem;
+  color: var(--ink);
+}
+
+.cc-note-inline {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.cc-badge {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.1rem 0.45rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  vertical-align: middle;
+  background-color: var(--accent-soft);
+  color: var(--ink);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-sm);
+}
+
 /* 可收合區塊（章節預覽、更多收聽平台） */
 .chapter-preview,
 .more-listen {
