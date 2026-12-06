@@ -196,6 +196,12 @@ def external_link(url: str, label: str, css_class: str = "") -> str:
     )
 
 
+COVER_ALT = (
+    "《不是社工的社工》Podcast 封面：黃底深藍雙色設計，中央寫有「不是社工的社工」與「帶你用不同的觀點看世界」，"
+    "背景搭配性別、女性主義、社會學、心理學、哲學、政治、社會議題等關鍵字，下方為兩位主持人肖像插畫"
+)
+
+
 def render_base_html(
     *,
     site: dict[str, Any],
@@ -215,7 +221,7 @@ def render_base_html(
         else f"{site['site_name']}｜{site['tagline']}"
     )
     canonical_url = f"{site['base_url'].rstrip('/')}{canonical_path}"
-    og_image = f"{site['base_url'].rstrip('/')}/assets/og-cover.svg"
+    og_image = f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg"
 
     keywords = list(dict.fromkeys(site["keywords"] + (extra_keywords or [])))
     json_ld_scripts = "\n  ".join(
@@ -252,7 +258,8 @@ def render_base_html(
   <meta name="description" content="{esc(description)}">
   <meta name="keywords" content="{esc(', '.join(keywords))}">
   <link rel="canonical" href="{esc(canonical_url)}">
-  <link rel="icon" type="image/svg+xml" href="{root_prefix}assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png">
 
   <!-- Open Graph / Social SEO -->
   <meta property="og:type" content="{esc(og_type)}">
@@ -262,12 +269,16 @@ def render_base_html(
   <meta property="og:description" content="{esc(description)}">
   <meta property="og:url" content="{esc(canonical_url)}">
   <meta property="og:image" content="{esc(og_image)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="1200">
+  <meta property="og:image:alt" content="{esc(COVER_ALT)}">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{esc(full_title)}">
   <meta name="twitter:description" content="{esc(description)}">
   <meta name="twitter:image" content="{esc(og_image)}">
+  <meta name="twitter:image:alt" content="{esc(COVER_ALT)}">
 
   <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -285,7 +296,7 @@ def render_base_html(
     <div class="container header-inner">
       <div class="brand-group">
         <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
-        <a href="{root_prefix}index.html" class="site-brand">{esc(site['site_name'])}</a>
+        <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="28" height="28" class="brand-icon" aria-hidden="true">{esc(site['site_name'])}</a>
       </div>
 
       <nav class="main-nav" aria-label="主導覽列">
@@ -437,17 +448,24 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
 
     main_html = f"""
       <section class="hero" aria-labelledby="hero-title">
-        <span class="hero-eyebrow">PODCAST · 社會學 × 心理學 × 倡議對談</span>
-        <h1 id="hero-title">{esc(site['site_name'])}</h1>
-        <p class="hero-tagline">{esc(site['tagline'])}</p>
-        <p class="hero-lead">
-          由同名 YouTube 頻道的<strong>馬尾</strong>，與 18 歲的倡議者<strong>賴奕帆</strong>共同主持。
-          同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
-        </p>
-        <div class="btn-group">
-          <a href="episodes/{esc(latest['slug']) if latest else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
-          <a href="#where-to-listen" class="btn btn-secondary">在哪裡收聽？</a>
-          {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
+        <div class="hero-grid">
+          <div>
+            <span class="hero-eyebrow">PODCAST · 社會學 × 心理學 × 倡議對談</span>
+            <h1 id="hero-title">{esc(site['site_name'])}</h1>
+            <p class="hero-tagline">{esc(site['tagline'])}</p>
+            <p class="hero-lead">
+              由同名 YouTube 頻道的<strong>馬尾</strong>，與 18 歲的倡議者<strong>賴奕帆</strong>共同主持。
+              同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
+            </p>
+            <div class="btn-group">
+              <a href="episodes/{esc(latest['slug']) if latest else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
+              <a href="#where-to-listen" class="btn btn-secondary">在哪裡收聽？</a>
+              {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
+            </div>
+          </div>
+          <figure class="hero-cover-wrap">
+            <img src="assets/cover-800.jpg" alt="{esc(COVER_ALT)}" width="800" height="800" fetchpriority="high" decoding="async" class="hero-cover">
+          </figure>
         </div>
       </section>
 
@@ -509,6 +527,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             "name": site["site_name"],
             "description": site["description"],
             "url": site["base_url"],
+            "image": f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg",
             "inLanguage": site["language"],
             "author": [
                 {"@type": "Person", "name": h["name"], "description": h["role"]}
@@ -750,6 +769,7 @@ def build_episode_detail_page(
             "datePublished": ep["date_published"],
             "timeRequired": ep["duration_iso"],
             "url": ep_url,
+            "image": f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg",
             "inLanguage": site["language"],
             "keywords": ", ".join(ep["tags"]),
             "partOfSeries": {

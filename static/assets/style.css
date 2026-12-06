@@ -314,6 +314,44 @@ main {
   margin-bottom: 3rem;
 }
 
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: center;
+}
+
+@media (min-width: 48rem) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(15rem, 20rem);
+    gap: 2.5rem;
+  }
+}
+
+.hero-cover-wrap {
+  margin: 0;
+}
+
+.hero-cover {
+  display: block;
+  width: 100%;
+  max-width: 20rem;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--ink);
+}
+
+.brand-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  vertical-align: middle;
+  margin-right: 0.45rem;
+}
+
 .hero-eyebrow {
   display: inline-block;
   font-size: 0.875rem;
