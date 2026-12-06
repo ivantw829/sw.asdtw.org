@@ -40,20 +40,25 @@
       "url": "https://music.youtube.com/playlist?list=PLMJuRWEq_T2E",
       "description": "在 YouTube Music 收聽完整 Podcast 播放清單"
     },
-    "soundon": {
-      "label": "SoundOn 聲浪",
-      "url": "https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67",
-      "description": "在 SoundOn 收聽完整 Podcast 單集"
-    },
     "spotify": {
       "label": "Spotify",
       "url": "https://open.spotify.com/show/2hmCsmkuCeb4Tv3nypqdVI",
       "description": "在 Spotify 追蹤並收聽最新節目"
     },
+    "apple_podcasts": {
+      "label": "Apple Podcasts",
+      "url": "https://podcasts.apple.com/us/podcast/不是社工的社工/id6843597657",
+      "description": "在 Apple Podcasts 訂閱並收聽最新單集"
+    },
     "kkbox": {
       "label": "KKBOX",
       "url": "https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj",
       "description": "在 KKBOX Podcast 訂閱與收聽"
+    },
+    "soundon": {
+      "label": "SoundOn 聲浪",
+      "url": "https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67",
+      "description": "在 SoundOn 收聽完整 Podcast 單集"
     },
     "youtube": {
       "label": "YouTube 頻道",
@@ -64,11 +69,6 @@
       "label": "Discord 社群",
       "url": "https://discord.gg/YJqMPd3Aep",
       "description": "加入聽眾社群，與主持人及聽眾繼續討論單集議題"
-    },
-    "apple_podcasts": {
-      "label": "Apple Podcasts",
-      "url": "https://podcasts.apple.com/us/podcast/不是社工的社工/id6843597657",
-      "description": "在 Apple Podcasts 訂閱並收聽最新單集"
     },
     "rss": {
       "label": "Podcast RSS Feed",

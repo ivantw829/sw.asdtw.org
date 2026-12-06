@@ -179,7 +179,7 @@ def group_cues_by_chapters(
 
 def get_podcast_platforms(site: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """回傳已設定網址的 Podcast 收聽平台清單（優先呈現 YouTube Music）。"""
-    order = ["youtube_music", "soundon", "spotify", "kkbox", "apple_podcasts", "youtube"]
+    order = ["youtube_music", "spotify", "apple_podcasts", "kkbox", "soundon", "youtube"]
     result = []
     for key in order:
         item = site["links"].get(key)
@@ -696,10 +696,10 @@ def build_episode_detail_page(
     listen_buttons = []
     platform_order = [
         ("youtube_music", "前往 YouTube Music 收聽", "btn btn-youtube"),
-        ("soundon", "SoundOn 收聽", "btn btn-secondary"),
         ("spotify", "Spotify 收聽", "btn btn-secondary"),
-        ("kkbox", "KKBOX 收聽", "btn btn-secondary"),
         ("apple_podcasts", "Apple Podcasts", "btn btn-secondary"),
+        ("kkbox", "KKBOX 收聽", "btn btn-secondary"),
+        ("soundon", "SoundOn 聲浪收聽", "btn btn-secondary"),
         ("youtube", "YouTube 頻道", "btn btn-secondary"),
     ]
     for key, btn_label, css_cls in platform_order:
@@ -982,10 +982,10 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 
     platform_order = [
         ("youtube_music", "在 YouTube Music 收聽"),
-        ("soundon", "在 SoundOn 聲浪收聽"),
         ("spotify", "在 Spotify 收聽"),
-        ("kkbox", "在 KKBOX 收聽"),
         ("apple_podcasts", "在 Apple Podcasts 收聽"),
+        ("kkbox", "在 KKBOX 收聽"),
+        ("soundon", "在 SoundOn 聲浪收聽"),
         ("youtube", "前往 YouTube 頻道"),
     ]
     platform_items: list[str] = []
