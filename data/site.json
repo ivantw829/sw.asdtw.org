@@ -5,6 +5,10 @@
   "domain": "sw.asdtw.org",
   "base_url": "https://sw.asdtw.org",
   "email": "sw@asdtw.org",
+  "contacts": [
+    { "label": "勘誤／問題回報", "email": "sw@asdtw.org" },
+    { "label": "商業合作", "email": "sw@asdtw.org" }
+  ],
   "language": "zh-Hant-TW",
   "powered_by": {
     "label": "Powered by",

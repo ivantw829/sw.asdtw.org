@@ -1253,6 +1253,11 @@ def build_about_page(site: dict[str, Any]) -> str:
         for h in site["hosts"]
     )
 
+    contact_items = "".join(
+        f'<li>{esc(c["label"])}信箱：<a href="mailto:{esc(c["email"])}">{esc(c["email"])}</a></li>'
+        for c in site.get("contacts", [])
+    )
+
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
         <ol>
@@ -1284,6 +1289,13 @@ def build_about_page(site: dict[str, Any]) -> str:
             {''.join(external_link(item['url'], '前往 YouTube Music 收聽' if key == 'youtube_music' else item['label'], 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary') for key, item in get_podcast_platforms(site))}
             {external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn btn-secondary')}
           </div>
+        </section>
+
+        <section class="section" aria-labelledby="about-contact">
+          <h2 id="about-contact">聯絡我們</h2>
+          <ul>
+            {contact_items}
+          </ul>
         </section>
       </div>
     """
