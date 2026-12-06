@@ -178,8 +178,8 @@ def group_cues_by_chapters(
 
 
 def get_podcast_platforms(site: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    """回傳已設定網址的 Podcast 收聽平台清單（優先呈現 YouTube）。"""
-    order = ["youtube", "youtube_music", "soundon", "spotify", "kkbox", "apple_podcasts"]
+    """回傳已設定網址的 Podcast 收聽平台清單（優先呈現 YouTube Music）。"""
+    order = ["youtube_music", "soundon", "spotify", "kkbox", "apple_podcasts", "youtube"]
     result = []
     for key in order:
         item = site["links"].get(key)
@@ -406,7 +406,7 @@ def render_base_html(
 
 def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
     latest = episodes[0] if episodes else None
-    yt = site["links"]["youtube"]
+    ytm = site["links"]["youtube_music"]
     dc = site["links"]["discord"]
 
     latest_html = ""
@@ -439,7 +439,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             </ul>
           </details>
           <div class="btn-group">
-            {external_link(latest['links'].get('youtube') or yt['url'], '前往 YouTube 收聽', 'btn btn-youtube')}
+            {external_link(latest['links'].get('youtube_music') or ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
             <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
             <a href="transcripts/{esc(latest['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
             <a href="share/{esc(latest['slug'])}/" class="btn btn-secondary">分享本集</a>
@@ -482,10 +482,10 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
 
     listen_cards = "".join(
         f"""
-        <article class="card{' card-listen-primary' if key == 'youtube' else ''}">
+        <article class="card{' card-listen-primary' if key == 'youtube_music' else ''}">
           <h3>{esc(item['label'])}</h3>
           <p>{esc(item['description'])}</p>
-          {external_link(item['url'], '前往 YouTube 收聽' if key == 'youtube' else f"前往 {item['label']} 收聽", 'btn btn-youtube' if key == 'youtube' else 'btn btn-secondary')}
+          {external_link(item['url'], f"前往 {item['label']}" if key == 'youtube' else f"前往 {item['label']} 收聽", 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary')}
         </article>"""
         for key, item in get_podcast_platforms(site)
     )
@@ -502,7 +502,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
               同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
             </p>
             <div class="btn-group">
-              {external_link(yt['url'], '前往 YouTube 收聽', 'btn btn-youtube')}
+              {external_link(ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
               <a href="episodes/{esc(latest['slug']) if latest else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
               <a href="#where-to-listen" class="btn btn-secondary">在哪裡收聽？</a>
               {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
@@ -627,7 +627,7 @@ def build_episodes_index_page(
             {''.join(f'<li class="tag">{esc(t)}</li>' for t in ep['tags'])}
           </ul>
           <div class="btn-group">
-            {external_link(ep.get('links', {}).get('youtube') or site['links']['youtube']['url'], '前往 YouTube 收聽', 'btn btn-youtube')}
+            {external_link(ep.get('links', {}).get('youtube_music') or site['links']['youtube_music']['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
             <a href="{esc(ep['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
             <a href="../transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
             <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
@@ -695,12 +695,12 @@ def build_episode_detail_page(
 
     listen_buttons = []
     platform_order = [
-        ("youtube", "前往 YouTube 收聽", "btn btn-youtube"),
-        ("youtube_music", "YouTube Music 收聽", "btn btn-secondary"),
+        ("youtube_music", "前往 YouTube Music 收聽", "btn btn-youtube"),
         ("soundon", "SoundOn 收聽", "btn btn-secondary"),
         ("spotify", "Spotify 收聽", "btn btn-secondary"),
         ("kkbox", "KKBOX 收聽", "btn btn-secondary"),
         ("apple_podcasts", "Apple Podcasts", "btn btn-secondary"),
+        ("youtube", "YouTube 頻道", "btn btn-secondary"),
     ]
     for key, btn_label, css_cls in platform_order:
         url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
@@ -981,18 +981,18 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in ep.get("tags", []))
 
     platform_order = [
-        ("youtube", "在 YouTube 收聽"),
         ("youtube_music", "在 YouTube Music 收聽"),
         ("soundon", "在 SoundOn 聲浪收聽"),
         ("spotify", "在 Spotify 收聽"),
         ("kkbox", "在 KKBOX 收聽"),
         ("apple_podcasts", "在 Apple Podcasts 收聽"),
+        ("youtube", "前往 YouTube 頻道"),
     ]
     platform_items: list[str] = []
     for idx, (key, btn_label) in enumerate(platform_order):
         url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
         if url:
-            btn_cls = "btn btn-youtube share-platform-btn" if key == "youtube" else "btn btn-secondary share-platform-btn"
+            btn_cls = "btn btn-youtube share-platform-btn" if key == "youtube_music" else "btn btn-secondary share-platform-btn"
             platform_items.append(f"<li>{external_link(url, btn_label, btn_cls)}</li>")
 
     discord_url = site["links"].get("discord", {}).get("url")
@@ -1235,7 +1235,7 @@ def build_about_page(site: dict[str, Any]) -> str:
           <h2 id="about-community">在哪裡收聽與加入討論</h2>
           <p>如果你喜歡我們的討論風格，或對任何一集的論述有不同想法，歡迎透過以下平台收聽並加入社群對話：</p>
           <div class="btn-group">
-            {''.join(external_link(item['url'], '前往 YouTube 收聽' if key == 'youtube' else item['label'], 'btn btn-youtube' if key == 'youtube' else 'btn btn-secondary') for key, item in get_podcast_platforms(site))}
+            {''.join(external_link(item['url'], '前往 YouTube Music 收聽' if key == 'youtube_music' else item['label'], 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary') for key, item in get_podcast_platforms(site))}
             {external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn btn-secondary')}
           </div>
         </section>

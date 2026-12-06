@@ -35,11 +35,6 @@
     "邏輯溝通"
   ],
   "links": {
-    "youtube": {
-      "label": "YouTube 頻道",
-      "url": "https://www.youtube.com/@nonsocialworker",
-      "description": "在 YouTube 收聽完整 Podcast，並觀看更多議題評論與延伸影片"
-    },
     "youtube_music": {
       "label": "YouTube Music",
       "url": "https://music.youtube.com/playlist?list=PLMJuRWEq_T2E",
@@ -59,6 +54,11 @@
       "label": "KKBOX",
       "url": "https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj",
       "description": "在 KKBOX Podcast 訂閱與收聽"
+    },
+    "youtube": {
+      "label": "YouTube 頻道",
+      "url": "https://www.youtube.com/@nonsocialworker",
+      "description": "搜尋「不是社工的社工」，觀看更多議題評論與延伸影片"
     },
     "discord": {
       "label": "Discord 社群",
