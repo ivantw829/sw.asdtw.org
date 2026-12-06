@@ -1,0 +1,95 @@
+Copyright © 2026 不是社工的社工 Podcast. All Rights Reserved.
+© 2026 不是社工的社工 Podcast. 保留所有權利。
+
+================================================================================
+專有授權與著作權聲明（繁體中文）
+================================================================================
+
+本儲存庫及其對應網站（https://sw.asdtw.org）所包含之一切內容——包含但不限於
+原始碼、建置腳本、版面與視覺設計、樣式表、商標與品牌識別素材、封面圖像、
+Podcast 音訊與影片內容、節目簡介、章節摘要、逐字稿（.srt 與網頁文字）及文件
+（以下統稱「本著作」）——均受中華民國《著作權法》及國際著作權公約保護，
+由「不是社工的社工 Podcast」（以下簡稱「著作權人」）保留所有權利。
+
+1. 不授予任何使用許可（No License Granted）
+   除事前取得著作權人之書面明確授權外，任何人不得以任何形式、媒介或目的，
+   對本著作之全部或一部進行以下行為：
+   - 重製、複製、下載保存、鏡像、轉載或重新發布；
+   - 修改、改作、翻譯、剪輯、混音、重新編排或製作任何衍生著作；
+   - 散布、公開傳輸、公開播送、公開演出、公開口述、公開展示或出租；
+   - 作為任何商業或非商業用途使用（包含但不限於二次創作、營利網站轉貼、
+     教材編纂或付費服務整合）；
+   - 移除、遮蔽或變更任何著作權聲明、署名或來源標示。
+
+2. 禁止自動化爬蟲與人工智慧（AI）訓練
+   未經著作權人事先書面同意，明確禁止使用自動化工具、爬蟲或資料探勘技術
+   大量擷取本著作，並嚴格禁止將本著作之全部或一部（含逐字稿、文案、音訊、
+   圖像與原始碼）用於任何人工智慧（AI）或機器學習（ML）模型之訓練、微調、
+   評估、資料集建置或檢索增強生成（RAG）系統。
+
+3. 公開託管平台之必要最低限度權利
+   若本儲存庫於 GitHub 等公開託管平台展示，僅限於該平台服務條款所規定之
+   「瀏覽」及「於平台內 Fork」等最低限度技術權限，絕不構成對上述任何權利
+   之放棄、默示授權或開源授權。
+
+4. 法律規定之合理使用
+   本聲明不影響依適用法律（如中華民國《著作權法》關於合理使用之規定）所
+   明文允許之法定例外情形；惟引用時須依法律規定明示出處，且不得逾越合理
+   範圍或損害著作權人之權益。
+
+5. 免責聲明
+   本著作依「現狀」（AS IS）提供閱覽，著作權人不提供任何明示或默示之擔保，
+   對任何因檢視或使用本著作所生之直接、間接、附帶或衍生損害概不負責。
+
+6. 授權聯繫
+   如需任何形式之轉載、合作或授權，請先透過官方社群管道聯繫著作權人並取得
+   正式書面同意。
+
+================================================================================
+PROPRIETARY LICENSE & COPYRIGHT NOTICE (ENGLISH)
+================================================================================
+
+All content contained in this repository and its associated website
+(https://sw.asdtw.org)—including but not limited to source code, build scripts,
+layout and visual designs, stylesheets, trademarks and brand assets, cover art,
+podcast audio and video recordings, show notes, chapter summaries, transcripts
+(.srt and web text), and documentation (collectively, the "Work")—is protected
+by copyright laws of the Republic of China (Taiwan) and international copyright
+treaties. All rights are strictly reserved by 不是社工的社工 Podcast
+(the "Copyright Holder").
+
+1. No License Granted
+   No license or permission of any kind is granted to use, copy, reproduce,
+   mirror, republish, modify, adapt, translate, distribute, publicly perform,
+   publicly display, publicly transmit, sublicense, sell, or create derivative
+   works from all or any part of the Work, for commercial or non-commercial
+   purposes, without the prior express written consent of the Copyright Holder.
+   Removal or alteration of any copyright notice or attribution is prohibited.
+
+2. Prohibition on Scraping and AI / Machine Learning Training
+   Without prior express written permission, automated scraping, bulk
+   harvesting, text and data mining (TDM), and any use of the Work (including
+   transcripts, text, audio, images, or code) for training, fine-tuning,
+   evaluating, benchmarking, dataset creation, or retrieval-augmented
+   generation (RAG) of any artificial intelligence (AI) or machine learning
+   (ML) model or system are strictly prohibited.
+
+3. Public Hosting Platform Minimum Rights
+   Making this repository publicly visible on a hosting platform (such as
+   GitHub) grants only the minimum rights strictly required by that platform's
+   Terms of Service (such as viewing and forking within the platform) and does
+   not grant any open-source license or other rights in the Work.
+
+4. Statutory Exceptions
+   Nothing in this notice restricts rights expressly permitted under mandatory
+   applicable law (such as statutory fair use exceptions), provided proper
+   attribution is given and such use remains strictly within statutory limits.
+
+5. Disclaimer of Warranty & Limitation of Liability
+   THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+   DAMAGES, OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH THE WORK.
+
+6. Licensing Inquiries
+   For permission or licensing requests, please contact the Copyright Holder
+   through official channels to obtain prior written authorization.
