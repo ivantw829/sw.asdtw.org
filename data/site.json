@@ -67,8 +67,8 @@
     },
     "apple_podcasts": {
       "label": "Apple Podcasts",
-      "url": "",
-      "description": "上架後填入連結即自動顯示"
+      "url": "https://podcasts.apple.com/us/podcast/不是社工的社工/id6843597657",
+      "description": "在 Apple Podcasts 訂閱並收聽最新單集"
     },
     "rss": {
       "label": "Podcast RSS Feed",
