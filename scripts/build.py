@@ -440,6 +440,9 @@ def render_base_html(
 
 def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
     latest = episodes[0] if episodes else None
+    intro_ep = next((ep for ep in episodes if ep.get("slug") == "ep0"), None) or (
+        episodes[-1] if episodes else None
+    )
     ytm = site["links"]["youtube_music"]
     dc = site["links"]["discord"]
 
@@ -537,7 +540,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             </p>
             <div class="btn-group">
               {external_link(ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
-              <a href="episodes/{esc(latest['slug']) if latest else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
+              <a href="episodes/{esc(intro_ep['slug']) if intro_ep else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
               <a href="#where-to-listen" class="btn btn-secondary">在哪裡收聽？</a>
               {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
             </div>
