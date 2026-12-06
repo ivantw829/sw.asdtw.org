@@ -6,6 +6,85 @@
   "use strict";
 
   const root = document.documentElement;
+  root.classList.add("js");
+
+  /* ------------------------------------------------------------------
+   * 0. 手機版收合面板與回到頂端
+   *    - 顯示設定：桌機（≥ 48rem）直接展開，手機收合；點面板外或按 Esc 收起
+   *    - 逐字稿章節目錄：桌機（≥ 60rem）展開成側欄，手機收合；點章節後收起
+   * ------------------------------------------------------------------ */
+  function bindResponsiveDetails(details, query) {
+    if (!details || !window.matchMedia) return;
+    const mq = window.matchMedia(query);
+    function sync() {
+      details.open = mq.matches;
+    }
+    sync();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", sync);
+    } else if (typeof mq.addListener === "function") {
+      mq.addListener(sync);
+    }
+    return mq;
+  }
+
+  const a11yPanel = document.querySelector(".a11y-panel");
+  const a11yMq = bindResponsiveDetails(a11yPanel, "(min-width: 48rem)");
+  if (a11yPanel && a11yMq) {
+    document.addEventListener("click", function (event) {
+      if (!a11yMq.matches && a11yPanel.open && !a11yPanel.contains(event.target)) {
+        a11yPanel.open = false;
+      }
+    });
+    a11yPanel.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !a11yMq.matches && a11yPanel.open) {
+        a11yPanel.open = false;
+        const summary = a11yPanel.querySelector("summary");
+        if (summary) summary.focus();
+      }
+    });
+  }
+
+  const tocDetails = document.querySelector("[data-toc-details]");
+  const tocMq = bindResponsiveDetails(tocDetails, "(min-width: 60rem)");
+  if (tocDetails && tocMq) {
+    tocDetails.addEventListener("click", function (event) {
+      if (!tocMq.matches && event.target.closest && event.target.closest("a")) {
+        tocDetails.open = false;
+      }
+    });
+  }
+
+  // 讓章節錨點跳轉時不被黏在上方的搜尋列遮住
+  const stickyControls = document.querySelector(".transcript-controls");
+  function updateStickyOffset() {
+    if (stickyControls) {
+      root.style.setProperty("--sticky-offset", stickyControls.offsetHeight + "px");
+    }
+  }
+  updateStickyOffset();
+  window.addEventListener("resize", updateStickyOffset);
+
+  const backToTop = document.querySelector("[data-back-to-top]");
+  if (backToTop) {
+    let ticking = false;
+    function updateBackToTop() {
+      ticking = false;
+      const show = window.scrollY > window.innerHeight * 1.2;
+      if (backToTop.hidden === show) backToTop.hidden = !show;
+    }
+    window.addEventListener(
+      "scroll",
+      function () {
+        if (!ticking) {
+          ticking = true;
+          window.requestAnimationFrame(updateBackToTop);
+        }
+      },
+      { passive: true }
+    );
+    updateBackToTop();
+  }
 
   /* ------------------------------------------------------------------
    * 1. 深淺主題切換（尊重系統 prefers-color-scheme）
@@ -118,6 +197,7 @@
           ch.hidden = false;
         });
         if (searchStatus) searchStatus.textContent = "";
+        updateStickyOffset();
         return;
       }
 
@@ -149,6 +229,7 @@
             ? "在逐字稿中找到 " + matchedCount + " 個符合「" + query + "」的段落。"
             : "找不到包含「" + query + "」的逐字稿段落。";
       }
+      updateStickyOffset();
     });
   }
 
