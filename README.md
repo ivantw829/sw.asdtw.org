@@ -6,6 +6,9 @@
 
 同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。請用我們說了什麼來認識我們，而不是學經歷或智商。
 
+- ▶ **SoundOn 聲浪**：[前往收聽](https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67)
+- ▶ **Spotify**：[前往收聽](https://open.spotify.com/show/2hmCsmkuCeb4Tv3nypqdVI)
+- ▶ **KKBOX**：[前往收聽](https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj)
 - ▶ **YouTube 頻道**：[不是社工的社工](https://www.youtube.com/@nonsocialworker)
 - ▶ **Discord 社群**：[加入群組一起聊天](https://discord.gg/YJqMPd3Aep)
 

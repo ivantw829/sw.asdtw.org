@@ -176,6 +176,17 @@ def group_cues_by_chapters(
     ]
 
 
+def get_podcast_platforms(site: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """回傳已設定網址的 Podcast 收聽平台清單。"""
+    order = ["soundon", "spotify", "kkbox", "apple_podcasts", "youtube"]
+    result = []
+    for key in order:
+        item = site["links"].get(key)
+        if item and item.get("url"):
+            result.append((key, item))
+    return result
+
+
 def external_link(url: str, label: str, css_class: str = "") -> str:
     cls = f' class="{css_class}"' if css_class else ""
     return (
@@ -227,6 +238,10 @@ def render_base_html(
     yt = site["links"]["youtube"]
     dc = site["links"]["discord"]
     year = datetime.now(timezone.utc).year
+    footer_listen_items = "\n            ".join(
+        f"<li>{external_link(item['url'], item['label'])}</li>"
+        for _, item in get_podcast_platforms(site)
+    ) + f"\n            <li>{external_link(dc['url'], dc['label'] + '（歡迎一起聊天）')}</li>"
 
     return f"""<!DOCTYPE html>
 <html lang="{esc(site['language'])}">
@@ -311,8 +326,7 @@ def render_base_html(
         <div>
           <h2 class="footer-heading">收聽與社群</h2>
           <ul class="footer-links">
-            <li>{external_link(yt['url'], yt['label'] + '（搜尋「不是社工的社工」）')}</li>
-            <li>{external_link(dc['url'], dc['label'] + '（歡迎一起聊天）')}</li>
+            {footer_listen_items}
           </ul>
         </div>
         <div>
@@ -411,6 +425,16 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
         for host in site["hosts"]
     )
 
+    listen_cards = "".join(
+        f"""
+        <article class="card">
+          <h3>{esc(item['label'])}</h3>
+          <p>{esc(item['description'])}</p>
+          {external_link(item['url'], f"前往 {item['label']} 收聽", 'btn btn-secondary')}
+        </article>"""
+        for _, item in get_podcast_platforms(site)
+    )
+
     main_html = f"""
       <section class="hero" aria-labelledby="hero-title">
         <span class="hero-eyebrow">PODCAST · 社會學 × 心理學 × 倡議對談</span>
@@ -422,8 +446,17 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
         </p>
         <div class="btn-group">
           <a href="episodes/{esc(latest['slug']) if latest else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
-          {external_link(yt['url'], 'YouTube 頻道', 'btn btn-secondary')}
+          <a href="#where-to-listen" class="btn btn-secondary">在哪裡收聽？</a>
           {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
+        </div>
+      </section>
+
+      <section class="section" id="where-to-listen" aria-labelledby="listen-heading">
+        <div class="section-header">
+          <h2 id="listen-heading">在哪裡收聽？</h2>
+        </div>
+        <div class="grid-2">
+          {listen_cards}
         </div>
       </section>
 
@@ -481,7 +514,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
                 {"@type": "Person", "name": h["name"], "description": h["role"]}
                 for h in site["hosts"]
             ],
-            "sameAs": [yt["url"], dc["url"]],
+            "sameAs": [item["url"] for _, item in get_podcast_platforms(site)] + [dc["url"]],
         },
     ]
 
@@ -583,18 +616,17 @@ def build_episode_detail_page(
     takeaways_html = "".join(f"<li>{esc(item)}</li>" for item in ep.get("key_takeaways", []))
 
     listen_buttons = []
-    if ep["links"].get("youtube"):
-        listen_buttons.append(
-            external_link(ep["links"]["youtube"], "前往 YouTube 收聽", "btn btn-primary")
-        )
-    if ep["links"].get("apple_podcasts"):
-        listen_buttons.append(
-            external_link(ep["links"]["apple_podcasts"], "Apple Podcasts", "btn btn-secondary")
-        )
-    if ep["links"].get("spotify"):
-        listen_buttons.append(
-            external_link(ep["links"]["spotify"], "Spotify", "btn btn-secondary")
-        )
+    platform_order = [
+        ("soundon", "SoundOn 收聽", "btn btn-primary"),
+        ("spotify", "Spotify 收聽", "btn btn-secondary"),
+        ("kkbox", "KKBOX 收聽", "btn btn-secondary"),
+        ("apple_podcasts", "Apple Podcasts", "btn btn-secondary"),
+        ("youtube", "YouTube 頻道", "btn btn-secondary"),
+    ]
+    for key, btn_label, css_cls in platform_order:
+        url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
+        if url:
+            listen_buttons.append(external_link(url, btn_label, css_cls))
     listen_buttons.append(
         external_link(site["links"]["discord"]["url"], "到 Discord 討論本集", "btn btn-secondary")
     )
@@ -793,10 +825,10 @@ def build_about_page(site: dict[str, Any]) -> str:
         </section>
 
         <section class="section" aria-labelledby="about-community">
-          <h2 id="about-community">追蹤與加入討論</h2>
-          <p>如果你喜歡我們的討論風格，或對任何一集的論述有不同想法，歡迎透過以下管道持續關注與對話：</p>
+          <h2 id="about-community">在哪裡收聽與加入討論</h2>
+          <p>如果你喜歡我們的討論風格，或對任何一集的論述有不同想法，歡迎透過以下平台收聽並加入社群對話：</p>
           <div class="btn-group">
-            {external_link(yt['url'], 'YouTube 搜尋「不是社工的社工」', 'btn btn-primary')}
+            {''.join(external_link(item['url'], item['label'], 'btn btn-primary' if idx == 0 else 'btn btn-secondary') for idx, (_, item) in enumerate(get_podcast_platforms(site)))}
             {external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn btn-secondary')}
           </div>
         </section>

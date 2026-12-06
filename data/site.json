@@ -27,6 +27,21 @@
     "邏輯溝通"
   ],
   "links": {
+    "soundon": {
+      "label": "SoundOn 聲浪",
+      "url": "https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67",
+      "description": "在 SoundOn 收聽完整 Podcast 單集"
+    },
+    "spotify": {
+      "label": "Spotify",
+      "url": "https://open.spotify.com/show/2hmCsmkuCeb4Tv3nypqdVI",
+      "description": "在 Spotify 追蹤並收聽最新節目"
+    },
+    "kkbox": {
+      "label": "KKBOX",
+      "url": "https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj",
+      "description": "在 KKBOX Podcast 訂閱與收聽"
+    },
     "youtube": {
       "label": "YouTube 頻道",
       "url": "https://www.youtube.com/@nonsocialworker",
@@ -42,15 +57,10 @@
       "url": "",
       "description": "上架後填入連結即自動顯示"
     },
-    "spotify": {
-      "label": "Spotify",
-      "url": "",
-      "description": "上架後填入連結即自動顯示"
-    },
     "rss": {
       "label": "Podcast RSS Feed",
       "url": "",
-      "description": "上架 Hosting（如 Firstory / SoundOn / Spotify for Creators）後填入 RSS 網址"
+      "description": "上架 Hosting 後填入 RSS 網址"
     }
   },
   "manifesto": [
