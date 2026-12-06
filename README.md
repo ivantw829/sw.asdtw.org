@@ -49,13 +49,14 @@ python3 -m http.server 8000 --directory _site
 
 ```text
 .
-├── data/site.json              # 全站設定（節目介紹、主持人、議題、社群連結）
-├── content/episodes/           # 各單集資料夾（每集含 meta.json 與 transcript.srt）
+├── brand/                       # 原始高解析品牌素材（如 Podcast_4000x4000.png）
+├── data/site.json               # 全站設定（節目介紹、主持人、議題、收聽與社群連結）
+├── content/episodes/            # 各單集資料夾（每集含 meta.json 與 transcript.srt）
 │   └── ep0/
-├── static/assets/              # CSS、漸進增強 JS、SVG 圖示與社群預覽圖
-├── scripts/build.py            # Python 3 靜態網站產生器
+├── static/assets/               # CSS、漸進增強 JS、最佳化封面與 Favicon
+├── scripts/build.py             # Python 3 靜態網站產生器
 ├── .github/workflows/deploy.yml # GitHub Pages 自動建置與部署設定
-└── WORKFLOW.md                 # 完整部署、新單集上架 SOP、SEO 與無障礙檢測手冊
+└── WORKFLOW.md                  # 完整部署、新單集上架 SOP、SEO 與無障礙檢測手冊
 ```
 
 ---

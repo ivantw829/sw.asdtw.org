@@ -8,8 +8,10 @@
 
 ```text
 sw.asdtw.org/
+├── brand/
+│   └── Podcast_4000x4000.png     # 原始 4000×4000 封面母檔（不直接發佈至網站）
 ├── data/
-│   └── site.json                 # 全站設定（節目簡介、主持人、社群連結、SEO 關鍵字）
+│   └── site.json                 # 全站設定（節目簡介、主持人、收聽與社群連結、SEO 關鍵字）
 ├── content/
 │   └── episodes/
 │       └── ep0/
@@ -19,13 +21,16 @@ sw.asdtw.org/
 │   └── assets/
 │       ├── style.css             # 高對比、支援深淺色與字級縮放的樣式表
 │       ├── main.js               # 漸進增強腳本（主題、字級、逐字稿即時搜尋）
-│       ├── favicon.svg           # 網站圖示
-│       └── og-cover.svg          # 社群分享預覽圖（建議正式上線換成 1200x630 PNG）
+│       ├── cover-800.jpg         # 800×800 網頁展示封面
+│       ├── og-cover.jpg          # 1200×1200 社群分享（OG / Twitter）與 JSON-LD 封面
+│       ├── favicon.png           # 64×64 瀏覽器圖示
+│       └── apple-touch-icon.png  # 180×180 行動裝置主畫面圖示
 ├── scripts/
 │   └── build.py                  # Python 3 靜態產生器（產出所有 HTML、sitemap.xml、robots.txt）
 ├── .github/
 │   └── workflows/
 │       └── deploy.yml            # GitHub Actions 自動建置並部署至 GitHub Pages
+├── README.md                     # 專案首頁說明
 └── WORKFLOW.md                   # 本工作流程手冊
 ```
 
@@ -111,8 +116,8 @@ GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、`site
 ### 上線後建議執行：
 1. **註冊 Google Search Console**：驗證 `sw.asdtw.org` 並提交 `https://sw.asdtw.org/sitemap.xml`。
 2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁。
-3. **更換社群預覽圖**：LINE、Facebook、Discord 對 SVG 支援度不如 PNG，建議正式開播時將 `static/assets/og-cover.svg` 轉存或設計為 `1200×630` 的 `og-cover.png`，並同步更新 `scripts/build.py` 中的 `og_image` 路徑。
-4. **Podcast 串流平台上架後**：將 Apple Podcasts、Spotify、RSS Feed 連結填入 `data/site.json`，全站按鈕會自動出現。
+3. **更新封面圖流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）、`og-cover.jpg`（1200px）、`apple-touch-icon.png`（180px）與 `favicon.png`（64px）。
+4. **新增串流平台**：目前已在 `data/site.json` 整合 SoundOn、Spotify、KKBOX、YouTube 與 Discord；未來上架 Apple Podcasts 或填入 RSS Feed 後，更新 `data/site.json` 並推送即自動顯示。
 
 ---
 
