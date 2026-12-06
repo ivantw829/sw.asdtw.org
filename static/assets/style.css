@@ -844,3 +844,231 @@ kbd {
   color: var(--accent-ink);
   border-color: var(--accent);
 }
+
+/* ==========================================================================
+   單集專屬分享頁（/share/<slug>/）
+   獨立極簡、手機優先傳送門版型，維持 WCAG 2.1 AA 高對比與鍵盤無障礙
+   ========================================================================== */
+.share-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.share-container {
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.share-header {
+  background-color: var(--surface);
+  border-bottom: 2px solid var(--ink);
+}
+
+.share-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
+}
+
+.share-main {
+  flex: 1 0 auto;
+  padding: 1.5rem 0 3rem;
+}
+
+.share-hero-card {
+  background-color: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  padding: 1.5rem;
+  box-shadow: 8px 8px 0 var(--gold);
+  margin-bottom: 2rem;
+}
+
+.share-hero-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.share-cover {
+  display: block;
+  width: 9rem;
+  height: 9rem;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--ink);
+  flex-shrink: 0;
+}
+
+.share-hero-meta {
+  min-width: 0;
+  width: 100%;
+}
+
+.share-hero-meta .meta-row {
+  justify-content: center;
+  margin-bottom: 0.5rem;
+}
+
+.share-title {
+  font-size: clamp(1.5rem, 4.5vw, 1.95rem);
+  margin-bottom: 0.45rem;
+}
+
+.share-hosts {
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+  margin-bottom: 0;
+}
+
+.share-summary {
+  font-size: 0.98rem;
+  color: var(--ink);
+  margin-bottom: 1rem;
+}
+
+.share-tags {
+  margin: 0;
+}
+
+@media (min-width: 34rem) {
+  .share-hero-top {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+  }
+
+  .share-hero-meta .meta-row {
+    justify-content: flex-start;
+  }
+}
+
+.share-section {
+  margin-bottom: 2rem;
+}
+
+.share-section-title {
+  font-size: 1.2rem;
+  margin-bottom: 0.9rem;
+}
+
+.share-platform-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.share-platform-btn {
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+  text-align: center;
+}
+
+.share-read-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  gap: 0.75rem;
+}
+
+.share-tools-card {
+  margin-bottom: 1rem;
+}
+
+.share-url-field {
+  margin-bottom: 1rem;
+}
+
+.share-url-field label {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+
+.share-url-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.share-url-row input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--ink);
+  background-color: var(--surface-alt);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.share-action-row {
+  margin-bottom: 0.75rem;
+}
+
+.share-status {
+  min-height: 1.4rem;
+  margin-bottom: 1rem;
+  font-weight: 600;
+}
+
+.share-social-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.6rem;
+}
+
+.share-social-btn {
+  width: 100%;
+  font-size: 0.92rem;
+  padding: 0.55rem 0.85rem;
+}
+
+.share-footer {
+  background-color: var(--surface);
+  border-top: 2px solid var(--ink);
+  padding: 1.5rem 0 2rem;
+}
+
+.share-footer-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+}
+
+.share-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 0.5rem 1.25rem;
+}
+
+.share-copyright {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}

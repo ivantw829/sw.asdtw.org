@@ -100,7 +100,9 @@ git add content/episodes/ep1
 git commit -m "content: 新增 EP1 單集與完整逐字稿"
 git push
 ```
-GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、`sitemap.xml` 並部署上線。
+GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完整逐字稿頁、單集分享頁（`/share/<slug>/`）與 `sitemap.xml` 並部署上線。
+
+> 小提示：每集自動生成的專屬分享頁位於 `https://sw.asdtw.org/share/<slug>/`（例如 `https://sw.asdtw.org/share/ep1/`），專為 IG 限動、Threads、LINE 與 Discord 分享設計，內含所有收聽平台按鈕、一鍵複製連結／推薦文案與社群預覽卡片（Open Graph）。
 
 ---
 

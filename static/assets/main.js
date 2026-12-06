@@ -184,4 +184,109 @@
       });
     });
   }
+
+  /* ------------------------------------------------------------------
+   * 5. 單集分享工具（/share/<slug>/ 分享頁專用）
+   * ------------------------------------------------------------------ */
+  const shareStatus = document.getElementById("share-status");
+  const copyUrlBtn = document.querySelector("[data-copy-url]");
+  const copyTextBtn = document.querySelector("[data-copy-text]");
+  const nativeShareBtn = document.querySelector("[data-native-share]");
+  const shareUrlInput = document.getElementById("share-url-input");
+
+  function announceShareStatus(message) {
+    if (shareStatus) {
+      shareStatus.textContent = message;
+    }
+  }
+
+  function flashButtonLabel(btn, temporaryLabel) {
+    if (!btn.dataset.originalLabel) {
+      btn.dataset.originalLabel = btn.textContent;
+    }
+    btn.textContent = temporaryLabel;
+    window.clearTimeout(Number(btn.dataset.flashTimer || 0));
+    btn.dataset.flashTimer = String(
+      window.setTimeout(function () {
+        btn.textContent = btn.dataset.originalLabel;
+      }, 2200)
+    );
+  }
+
+  function copyString(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.top = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        const ok = document.execCommand("copy");
+        document.body.removeChild(textarea);
+        if (ok) resolve();
+        else reject(new Error("copy failed"));
+      } catch (err) {
+        document.body.removeChild(textarea);
+        reject(err);
+      }
+    });
+  }
+
+  if (shareUrlInput) {
+    shareUrlInput.addEventListener("click", function () {
+      shareUrlInput.select();
+    });
+  }
+
+  if (copyUrlBtn) {
+    copyUrlBtn.addEventListener("click", function () {
+      const url = copyUrlBtn.getAttribute("data-copy-url") || window.location.href;
+      copyString(url)
+        .then(function () {
+          flashButtonLabel(copyUrlBtn, "已複製連結 ✓");
+          announceShareStatus("已複製本集分享連結到剪貼簿。");
+        })
+        .catch(function () {
+          announceShareStatus("無法自動複製，請直接選取上方網址欄位複製。");
+        });
+    });
+  }
+
+  if (copyTextBtn) {
+    copyTextBtn.addEventListener("click", function () {
+      const text = copyTextBtn.getAttribute("data-copy-text") || "";
+      if (!text) return;
+      copyString(text)
+        .then(function () {
+          flashButtonLabel(copyTextBtn, "已複製文案 ✓");
+          announceShareStatus("已複製推薦文案與分享連結到剪貼簿。");
+        })
+        .catch(function () {
+          announceShareStatus("無法自動複製推薦文案，請改用複製連結或社群分享按鈕。");
+        });
+    });
+  }
+
+  if (nativeShareBtn && typeof navigator.share === "function") {
+    nativeShareBtn.hidden = false;
+    nativeShareBtn.addEventListener("click", function () {
+      const title = nativeShareBtn.getAttribute("data-share-title") || document.title;
+      const text = nativeShareBtn.getAttribute("data-share-text") || "";
+      const url = nativeShareBtn.getAttribute("data-share-url") || window.location.href;
+      navigator
+        .share({ title: title, text: text, url: url })
+        .then(function () {
+          announceShareStatus("已完成分享。");
+        })
+        .catch(function (err) {
+          if (err && err.name === "AbortError") return;
+          announceShareStatus("無法開啟系統分享視窗，請改用複製連結或下方社群按鈕。");
+        });
+    });
+  }
 })();

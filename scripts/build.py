@@ -15,6 +15,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
@@ -415,6 +416,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
           <div class="btn-group">
             <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
             <a href="transcripts/{esc(latest['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
+            <a href="share/{esc(latest['slug'])}/" class="btn btn-secondary">分享本集</a>
             {external_link(latest['links']['youtube'], '前往 YouTube 收聽', 'btn btn-secondary')}
           </div>
         </article>
@@ -601,6 +603,7 @@ def build_episodes_index_page(
           <div class="btn-group">
             <a href="{esc(ep['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
             <a href="../transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
+            <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
           </div>
         </article>"""
         for ep in episodes
@@ -727,6 +730,7 @@ def build_episode_detail_page(
           <div class="btn-group">
             {''.join(listen_buttons)}
             <a href="{transcript_rel_url}" class="btn btn-secondary">閱讀完整逐字稿</a>
+            <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
           </div>
         </header>
 
@@ -934,6 +938,230 @@ def build_episode_transcript_page(
     )
 
 
+def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
+    """建立獨立極簡、手機優先的單集分享與收聽傳送門頁面（/share/<slug>/）。"""
+    root_prefix = "../../"
+    base_url = site["base_url"].rstrip("/")
+    share_url = f"{base_url}/share/{ep['slug']}/"
+    canonical_url = f"{base_url}/episodes/{ep['slug']}.html"
+    og_image = f"{base_url}/assets/og-cover.jpg"
+    full_title = f"{ep['number']}：{ep['title']}｜收聽與分享｜{site['site_name']}"
+    og_title = f"{ep['number']}：{ep['title']}｜{site['site_name']}"
+    description = ep["summary"]
+    year = datetime.now(timezone.utc).year
+
+    keywords = list(dict.fromkeys(site["keywords"] + ep.get("tags", [])))
+    tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in ep.get("tags", []))
+
+    platform_order = [
+        ("soundon", "在 SoundOn 聲浪收聽"),
+        ("spotify", "在 Spotify 收聽"),
+        ("kkbox", "在 KKBOX 收聽"),
+        ("youtube_music", "在 YouTube Music 收聽"),
+        ("apple_podcasts", "在 Apple Podcasts 收聽"),
+        ("youtube", "前往 YouTube 頻道"),
+    ]
+    platform_items: list[str] = []
+    for idx, (key, btn_label) in enumerate(platform_order):
+        url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
+        if url:
+            btn_cls = "btn btn-primary share-platform-btn" if idx == 0 else "btn btn-secondary share-platform-btn"
+            platform_items.append(f"<li>{external_link(url, btn_label, btn_cls)}</li>")
+
+    discord_url = site["links"].get("discord", {}).get("url")
+    if discord_url:
+        platform_items.append(
+            f'<li>{external_link(discord_url, "加入 Discord 社群討論本集", "btn btn-secondary share-platform-btn")}</li>'
+        )
+
+    short_summary = description if len(description) <= 90 else description[:90].rstrip("，、。 ") + "…"
+    share_copy_text = (
+        f"推薦收聽《{site['site_name']}》{ep['number']}「{ep['title']}」\n"
+        f"{short_summary}\n"
+        f"👉 選擇平台收聽：{share_url}"
+    )
+
+    encoded_url = quote(share_url, safe="")
+    encoded_text_with_url = quote(share_copy_text, safe="")
+    encoded_tweet_text = quote(
+        f"推薦收聽《{site['site_name']}》{ep['number']}「{ep['title']}」", safe=""
+    )
+
+    social_share_links = [
+        (f"https://www.threads.net/intent/post?text={encoded_text_with_url}", "分享至 Threads"),
+        (f"https://social-plugins.line.me/lineit/share?url={encoded_url}", "分享至 LINE"),
+        (f"https://www.facebook.com/sharer/sharer.php?u={encoded_url}", "分享至 Facebook"),
+        (f"https://twitter.com/intent/tweet?text={encoded_tweet_text}&url={encoded_url}", "分享至 X"),
+    ]
+    social_buttons_html = "\n            ".join(
+        f'<li>{external_link(url, label, "btn btn-secondary share-social-btn")}</li>'
+        for url, label in social_share_links
+    )
+
+    json_ld = {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "name": full_title,
+        "description": description,
+        "url": share_url,
+        "inLanguage": site["language"],
+        "mainEntity": {
+            "@type": "PodcastEpisode",
+            "name": f"{ep['number']}：{ep['title']}",
+            "episodeNumber": ep["number"],
+            "url": canonical_url,
+        },
+    }
+    json_ld_script = (
+        f'<script type="application/ld+json">\n{json.dumps(json_ld, ensure_ascii=False, indent=2)}\n  </script>'
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="{esc(site['language'])}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{esc(full_title)}</title>
+  <meta name="description" content="{esc(description)}">
+  <meta name="keywords" content="{esc(', '.join(keywords))}">
+  <meta name="robots" content="noindex, follow">
+  <link rel="canonical" href="{esc(canonical_url)}">
+  <link rel="icon" href="{root_prefix}favicon.ico?v=2" sizes="32x32">
+  <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png?v=2">
+
+  <!-- Open Graph / Social SEO -->
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:site_name" content="{esc(site['site_name'])}">
+  <meta property="og:title" content="{esc(og_title)}">
+  <meta property="og:description" content="{esc(description)}">
+  <meta property="og:url" content="{esc(share_url)}">
+  <meta property="og:image" content="{esc(og_image)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="1200">
+  <meta property="og:image:alt" content="{esc(COVER_ALT)}">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{esc(og_title)}">
+  <meta name="twitter:description" content="{esc(description)}">
+  <meta name="twitter:image" content="{esc(og_image)}">
+  <meta name="twitter:image:alt" content="{esc(COVER_ALT)}">
+
+  <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{root_prefix}assets/style.css">
+
+  <!-- 結構化資料 (JSON-LD) -->
+  {json_ld_script}
+</head>
+<body class="share-page">
+  <a href="#main-content" class="skip-link">跳到主要內容</a>
+
+  <header class="share-header">
+    <div class="share-container share-header-inner">
+      <div class="brand-group">
+        <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
+        <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
+      </div>
+
+      <div class="a11y-toolbar" role="region" aria-label="閱讀顯示設定">
+        <span class="sr-only">字體大小設定</span>
+        <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
+        <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
+        <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
+        <button type="button" class="tool-btn" id="theme-toggle" aria-pressed="false">深色模式</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="share-main" tabindex="-1">
+    <div class="share-container">
+      <div class="content-anchor-bar">
+        <a href="#AC" id="AC" accesskey="C" title="中央主要內容區塊" class="accesskey">:::</a>
+      </div>
+
+      <article aria-labelledby="share-episode-title">
+        <section class="share-hero-card">
+          <div class="share-hero-top">
+            <img src="{root_prefix}assets/cover-800.jpg" alt="{esc(COVER_ALT)}" width="160" height="160" fetchpriority="high" decoding="async" class="share-cover">
+            <div class="share-hero-meta">
+              <div class="meta-row">
+                <span class="ep-badge">{esc(ep['number'])}</span>
+                <time datetime="{esc(ep['date_published'])}">{esc(ep['date_published'])}</time>
+                <span>片長 {esc(ep['duration'])}</span>
+              </div>
+              <h1 id="share-episode-title" class="share-title">{esc(ep['title'])}</h1>
+              <p class="share-hosts">主持：{esc('、'.join(ep['hosts']))}</p>
+            </div>
+          </div>
+          <p class="share-summary">{esc(ep['summary'])}</p>
+          <ul class="tag-list share-tags" aria-label="單集主題標籤">{tags_html}</ul>
+        </section>
+
+        <section class="share-section" aria-labelledby="share-listen-heading">
+          <h2 id="share-listen-heading" class="share-section-title">選擇平台收聽</h2>
+          <ul class="share-platform-list">
+            {''.join(platform_items)}
+          </ul>
+        </section>
+
+        <section class="share-section" aria-labelledby="share-read-heading">
+          <h2 id="share-read-heading" class="share-section-title">本集重點與無障礙逐字稿</h2>
+          <div class="share-read-grid">
+            <a href="{root_prefix}episodes/{esc(ep['slug'])}.html" class="btn btn-secondary share-platform-btn">閱讀本集重點與章節</a>
+            <a href="{root_prefix}transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary share-platform-btn">閱讀完整逐字稿</a>
+          </div>
+        </section>
+
+        <section class="card share-tools-card" aria-labelledby="share-tools-heading">
+          <h2 id="share-tools-heading" class="share-section-title">分享這集給朋友</h2>
+          <div class="share-url-field">
+            <label for="share-url-input">本集專屬分享網址</label>
+            <div class="share-url-row">
+              <input type="url" id="share-url-input" value="{esc(share_url)}" readonly aria-label="本集專屬分享網址">
+              <button type="button" class="btn btn-primary" data-copy-url="{esc(share_url)}">複製連結</button>
+            </div>
+          </div>
+
+          <div class="btn-group share-action-row">
+            <button type="button" class="btn btn-secondary" data-copy-text="{esc(share_copy_text)}">複製推薦文案</button>
+            <button type="button" class="btn btn-secondary" data-native-share data-share-title="{esc(og_title)}" data-share-text="{esc(short_summary)}" data-share-url="{esc(share_url)}" hidden>透過裝置分享</button>
+          </div>
+
+          <p id="share-status" class="search-status share-status" aria-live="polite"></p>
+
+          <ul class="share-social-grid" aria-label="直接分享至社群平台">
+            {social_buttons_html}
+          </ul>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="share-footer">
+    <div class="share-container share-footer-inner">
+      <a href="#AZ" id="AZ" accesskey="Z" title="下方功能區塊" class="accesskey">:::</a>
+      <nav aria-label="網站精簡導覽">
+        <ul class="share-footer-links">
+          <li><a href="{root_prefix}index.html">前往官網首頁</a></li>
+          <li><a href="{root_prefix}episodes/index.html">瀏覽所有單集</a></li>
+          <li><a href="{root_prefix}accessibility.html">無障礙宣告</a></li>
+        </ul>
+      </nav>
+      <p class="share-copyright">© {year} {esc(site['site_name'])} Podcast. {esc(site['tagline'])}</p>
+    </div>
+  </footer>
+
+  <script src="{root_prefix}assets/main.js" defer></script>
+</body>
+</html>
+"""
+
+
 def build_about_page(site: dict[str, Any]) -> str:
     yt = site["links"]["youtube"]
     dc = site["links"]["discord"]
@@ -1013,7 +1241,7 @@ def build_accessibility_page(
     site: dict[str, Any], episodes: list[dict[str, Any]]
 ) -> str:
     ep_links = "".join(
-        f'<li><a href="episodes/{esc(ep["slug"])}.html">{esc(ep["number"])}：{esc(ep["title"])}</a>（<a href="transcripts/{esc(ep["slug"])}.html">完整逐字稿</a>）</li>'
+        f'<li><a href="episodes/{esc(ep["slug"])}.html">{esc(ep["number"])}：{esc(ep["title"])}</a>（<a href="transcripts/{esc(ep["slug"])}.html">完整逐字稿</a>｜<a href="share/{esc(ep["slug"])}/">分享頁</a>）</li>'
         for ep in episodes
     )
     email = site.get("email", "sw@asdtw.org")
@@ -1239,6 +1467,7 @@ def build_site(out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "episodes").mkdir(parents=True, exist_ok=True)
     (out_dir / "transcripts").mkdir(parents=True, exist_ok=True)
+    (out_dir / "share").mkdir(parents=True, exist_ok=True)
 
     # 複製靜態資源
     if STATIC_DIR.exists():
@@ -1258,6 +1487,12 @@ def build_site(out_dir: Path) -> None:
         )
         (out_dir / "transcripts" / f"{ep['slug']}.html").write_text(
             build_episode_transcript_page(site, ep, episode_transcripts[ep["slug"]]),
+            encoding="utf-8",
+        )
+        share_dir = out_dir / "share" / ep["slug"]
+        share_dir.mkdir(parents=True, exist_ok=True)
+        (share_dir / "index.html").write_text(
+            build_episode_share_page(site, ep),
             encoding="utf-8",
         )
     (out_dir / "about.html").write_text(build_about_page(site), encoding="utf-8")
