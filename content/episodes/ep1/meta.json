@@ -1,0 +1,56 @@
+{
+  "slug": "ep1",
+  "number": "EP1",
+  "title": "九合一選舉之後",
+  "date_published": "2026-12-06",
+  "duration": "52:43",
+  "duration_iso": "PT52M43S",
+  "hosts": ["馬尾", "賴奕帆"],
+  "tags": [
+    "九合一選舉",
+    "臺北市長",
+    "左右派",
+    "愚民政治",
+    "小水滴",
+    "網紅政治",
+    "選舉制度",
+    "臺灣前進陣線"
+  ],
+  "summary": "2026 年九合一地方選舉在 11 月 28 日落幕，馬尾和奕帆在開票隔天錄了這集，從各縣市的結果聊起，談沈伯洋為什麼一開始被看成炮灰、民進黨在其他縣市的外溢效應，以及這次選舉比起傳統的藍綠對決，是不是更像一場左右派大戰。後半段聊政治網紅化與網紅政治化、有錢就比較容易選上的選舉制度，還有臺灣前進陣線的成績。",
+  "key_takeaways": [
+    "同志、廢死、大麻合法化這些議題，怎麼讓沒有明顯政黨傾向的選民直接投給某一黨。",
+    "小水滴用內團體語言凝聚向心力，為什麼同時也把嫌煩的右派選民推去投國民黨。",
+    "王振庭在中正萬華認真跑政見，最後只拿到 857 票。",
+    "直轄市長四年薪水約 2,000 萬，選舉經費上限卻是 5,000 萬。",
+    "臺灣前進陣線當選的 5 位議員都是時代力量，而且都在新竹。",
+    "用程式搶路權合法合規，但制度的立法原意還剩多少。",
+    "愚民政治大概不會消失，但至少可以先看政見，選上了再好好監督。"
+  ],
+  "links": {
+    "soundon": "https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67/episodes/ee4d0c51-b567-42ac-bce3-a5a20099da7e",
+    "spotify": "https://open.spotify.com/show/2hmCsmkuCeb4Tv3nypqdVI",
+    "kkbox": "https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj",
+    "youtube_music": "https://music.youtube.com/playlist?list=PLMJuRWEq_T2E",
+    "youtube": "https://www.youtube.com/@nonsocialworker",
+    "apple_podcasts": "https://podcasts.apple.com/us/podcast/不是社工的社工/id6843597657",
+    "audio_url": ""
+  },
+  "chapters": [
+    { "id": "ch-intro", "start": "00:00:00", "title": "開場" },
+    { "id": "ch-results", "start": "00:00:41", "title": "九合一結果整理" },
+    { "id": "ch-taipei", "start": "00:01:38", "title": "臺北市長：沈伯洋是炮灰？" },
+    { "id": "ch-respect", "start": "00:03:15", "title": "尊重投票結果與愚民政治" },
+    { "id": "ch-margin", "start": "00:08:12", "title": "雲林、花蓮的極小差距" },
+    { "id": "ch-left-right", "start": "00:09:49", "title": "這次選舉是左右派大戰？" },
+    { "id": "ch-droplets", "start": "00:17:43", "title": "小水滴與洋流效應" },
+    { "id": "ch-policy", "start": "00:22:50", "title": "回到政見交鋒有多難" },
+    { "id": "ch-debate", "start": "00:24:57", "title": "市長辯論誰表現好" },
+    { "id": "ch-influencer", "start": "00:27:02", "title": "網紅參選與背後金主" },
+    { "id": "ch-money", "start": "00:30:02", "title": "選舉經費與保證金" },
+    { "id": "ch-front", "start": "00:39:26", "title": "臺灣前進陣線的成績" },
+    { "id": "ch-right-of-way", "start": "00:42:41", "title": "路權爭議" },
+    { "id": "ch-yilan", "start": "00:46:02", "title": "宜蘭的「傳承」口號" },
+    { "id": "ch-qualification", "start": "00:48:31", "title": "被叫邪咖之後想到的資格論" },
+    { "id": "ch-outro", "start": "00:51:48", "title": "結尾" }
+  ]
+}
