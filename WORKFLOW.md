@@ -1,0 +1,138 @@
+# 《不是社工的社工》Podcast 網站：完整工作流程與規範手冊
+
+本專案為純靜態、零第三方框架相依的 Podcast 官方網站，專為 **GitHub Pages** 部署、**SEO 搜尋引擎最佳化** 與 **台灣無障礙標章 2.1 AA 級（WCAG 2.1 Level AA）** 設計。
+
+---
+
+## 一、專案目錄結構
+
+```text
+sw.asdtw.org/
+├── data/
+│   └── site.json                 # 全站設定（節目簡介、主持人、社群連結、SEO 關鍵字）
+├── content/
+│   └── episodes/
+│       └── ep0/
+│           ├── meta.json         # 單集資訊（標題、發布日、片長、章節、重點摘要、連結）
+│           └── transcript.srt    # 該集原始 SRT 逐字稿（自動轉為分章節無障礙網頁）
+├── static/
+│   └── assets/
+│       ├── style.css             # 高對比、支援深淺色與字級縮放的樣式表
+│       ├── main.js               # 漸進增強腳本（主題、字級、逐字稿即時搜尋）
+│       ├── favicon.svg           # 網站圖示
+│       └── og-cover.svg          # 社群分享預覽圖（建議正式上線換成 1200x630 PNG）
+├── scripts/
+│   └── build.py                  # Python 3 靜態產生器（產出所有 HTML、sitemap.xml、robots.txt）
+├── .github/
+│   └── workflows/
+│       └── deploy.yml            # GitHub Actions 自動建置並部署至 GitHub Pages
+└── WORKFLOW.md                   # 本工作流程手冊
+```
+
+---
+
+## 二、首次上線：GitHub Pages 與自訂網域部署流程
+
+### 1. 初始化 Git 並推送到 GitHub
+在專案根目錄執行：
+
+```bash
+git init -b main
+git add .
+git commit -m "feat: 初始化 Podcast 網站雛形與 EP0 逐字稿"
+git remote add origin https://github.com/<你的帳號>/<你的repo名稱>.git
+git push -u origin main
+```
+
+### 2. 開啟 GitHub Pages（GitHub Actions 模式）
+1. 進入 GitHub Repository 的 **Settings → Pages**。
+2. 在 **Build and deployment → Source** 選擇 **GitHub Actions**。
+3. 之後每次推送到 `main` 分支，`.github/workflows/deploy.yml` 會在數秒內自動執行 `python3 scripts/build.py` 並完成部署。
+
+### 3. 設定自訂網域 `sw.asdtw.org`
+`build.py` 會依據 `data/site.json` 的 `"domain": "sw.asdtw.org"` 自動在 `_site/` 產出 `CNAME` 檔案：
+1. 到你的 DNS 代管商（如 Cloudflare）為 `asdtw.org` 新增一筆 `CNAME` 紀錄：
+   - **名稱（Name）**：`sw`
+   - **目標（Target）**：`<你的GitHub帳號>.github.io`
+2. 回到 GitHub Repository 的 **Settings → Pages → Custom domain**，確認顯示 `sw.asdtw.org` 並勾選 **Enforce HTTPS**。
+
+---
+
+## 三、日常更新：上架新單集 SOP
+
+未來每錄完一集新 Podcast，只需 4 個步驟即可完成網頁上架與 SEO／逐字稿同步：
+
+### 步驟 1：建立單集資料夾並放入 SRT
+在 `content/episodes/` 下建立新資料夾（例如 `ep1`），放入該集的字幕檔並命名為 `transcript.srt`：
+```text
+content/episodes/ep1/transcript.srt
+```
+
+### 步驟 2：建立 `meta.json`
+複製 `content/episodes/ep0/meta.json` 至 `content/episodes/ep1/meta.json`，並更新以下欄位：
+- `slug`：`ep1`（會成為網址 `/episodes/ep1.html`）
+- `number`：`EP1`
+- `title`：單集標題（建議包含聽眾會搜尋的核心關鍵字）
+- `date_published`：`YYYY-MM-DD`
+- `duration` 與 `duration_iso`（例如 `42:15` 與 `PT42M15S`，供 Google `PodcastEpisode` 結構化資料使用）
+- `tags`：3～8 個議題關鍵字標籤
+- `summary`：120～160 字摘要（同時作為 SEO `meta description`）
+- `key_takeaways`：3～5 條本集重點論述
+- `chapters`：依據 SRT 時間軸填入章節起始時間（`HH:MM:SS`）與標題
+- `links`：填入 YouTube、Apple Podcasts、Spotify 或音檔連結
+
+### 步驟 3：本機建置與預覽
+```bash
+python3 scripts/build.py
+python3 -m http.server 8000 --directory _site
+```
+開啟瀏覽器前往 `http://localhost:8000` 確認排版、章節跳轉、逐字稿搜尋與無障礙操作皆正常。
+
+### 步驟 4：提交並自動部署
+```bash
+git add content/episodes/ep1
+git commit -m "content: 新增 EP1 單集與完整逐字稿"
+git push
+```
+GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、`sitemap.xml` 並部署上線。
+
+---
+
+## 四、SEO 最佳化檢核清單
+
+本網站已內建以下 SEO 基礎建設：
+- **純靜態 HTML 輸出**：搜尋引擎爬蟲無需執行 JS 即可完整索引每一集逐字稿（長尾關鍵字流量極高）。
+- **完整結構化資料（JSON-LD）**：
+  - 首頁：`WebSite` + `PodcastSeries`
+  - 單集頁：`PodcastEpisode` + `BreadcrumbList`
+  - 單集列表：`CollectionPage` + `BreadcrumbList`
+- **技術 SEO 必備檔**：自動產生 `sitemap.xml`、`robots.txt`、每頁唯一 `<link rel="canonical">`、Open Graph 與 Twitter Card。
+
+### 上線後建議執行：
+1. **註冊 Google Search Console**：驗證 `sw.asdtw.org` 並提交 `https://sw.asdtw.org/sitemap.xml`。
+2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁。
+3. **更換社群預覽圖**：LINE、Facebook、Discord 對 SVG 支援度不如 PNG，建議正式開播時將 `static/assets/og-cover.svg` 轉存或設計為 `1200×630` 的 `og-cover.png`，並同步更新 `scripts/build.py` 中的 `og_image` 路徑。
+4. **Podcast 串流平台上架後**：將 Apple Podcasts、Spotify、RSS Feed 連結填入 `data/site.json`，全站按鈕會自動出現。
+
+---
+
+## 五、無障礙標章 2.1 AA 級（WCAG 2.1 AA）設計與檢測流程
+
+### 本網站已落實之核心規範對照
+| 規範項目 | WCAG 2.1 / 台灣 2.1 準則 | 本網站實作方式 |
+| :--- | :--- | :--- |
+| 預錄純音訊替代方案 | 1.2.1 (A) | 每集提供完整分章節、附時間軸與搜尋功能之純文字逐字稿 |
+| 語意與資訊關聯 | 1.3.1 (A) | 嚴格使用 `<header>`, `<nav>`, `<main>`, `<article>`, `<footer>` 與不跳階標題 `h1`→`h2`→`h3` |
+| 色彩對比度 | 1.4.3 (AA) / 1.4.11 (AA) | 淺色與深色模式文字對比皆 > 5.7:1～17:1；輸入框與按鈕邊框 > 4.5:1 |
+| 縮放與重排 | 1.4.4 (AA) / 1.4.10 (AA) | 全站採用 `rem` 相對單位，支援 200% 縮放與 320px 無水平捲軸，並附字級切換按鈕 |
+| 鍵盤操作與焦點 | 2.1.1 (A) / 2.4.7 (AA) | 100% 支援純鍵盤 `Tab` 操作，並設定高對比 3px `:focus-visible` 外框 |
+| 略過重複區塊與導盲磚 | 2.4.1 (A) + 台灣標章慣例 | 頁首第一位設「跳到主要內容」連結，並設 `:::` 快速鍵 `U`（上方）、`C`（中央）、`Z`（下方）與專屬《網站導覽與無障礙宣告》頁 |
+| 連結目的明確 | 2.4.4 (A) | 所有外部連結均附視覺 `↗` 圖示與螢幕閱讀器專用 `（另開新視窗）` 提示 |
+| 頁面語言宣告 | 3.1.1 (A) | `<html lang="zh-Hant-TW">` |
+| 動態訊息通知 | 4.1.3 (AA) | 逐字稿搜尋與單集篩選結果皆以 `aria-live="polite"` 即時朗讀筆數 |
+
+### 發布前無障礙檢測步驟
+1. **數位發展部 Freego 檢測軟體**：下載台灣官方「無障礙網頁檢測工具 Freego」掃描已部署之網址，確認 AA 級 0 錯誤。
+2. **Chrome Lighthouse（Accessibility）**：於無痕視窗執行 Lighthouse，確認 Accessibility 與 SEO 分數皆達 95～100 分。
+3. **純鍵盤實測**：拔掉滑鼠，從進站按 `Tab` 確認「跳到主要內容」、導覽列、字級切換、深淺模式、逐字稿搜尋框與章節跳轉皆可流暢操作且焦點清晰可見。
+4. **螢幕閱讀器抽測**：在 macOS 使用內建 VoiceOver（`Command + F5`）抽測首頁與 EP0 逐字稿頁。

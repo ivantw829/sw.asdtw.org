@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="不是社工的社工 Podcast 封面">
+  <rect width="1200" height="630" fill="#141413"/>
+  <rect x="44" y="44" width="1112" height="542" fill="none" stroke="#B4341C" stroke-width="4"/>
+  <text x="100" y="150" fill="#FF8A70" font-family="sans-serif" font-size="28" font-weight="700" letter-spacing="4">PODCAST · 社會學 × 心理學 × 倡議對談</text>
+  <text x="100" y="280" fill="#FAF9F6" font-family="serif" font-size="84" font-weight="700">不是社工的社工</text>
+  <rect x="100" y="324" width="8" height="72" fill="#B4341C"/>
+  <text x="132" y="376" fill="#FAF9F6" font-family="serif" font-size="40" font-weight="700">這裡全是論述，我們沒有感情。</text>
+  <text x="100" y="470" fill="#C7C5BE" font-family="sans-serif" font-size="28">主持：馬尾 × 賴奕帆</text>
+  <text x="100" y="520" fill="#C7C5BE" font-family="sans-serif" font-size="24">把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。</text>
+  <text x="1100" y="545" text-anchor="end" fill="#FF8A70" font-family="monospace" font-size="24">sw.asdtw.org</text>
+</svg>

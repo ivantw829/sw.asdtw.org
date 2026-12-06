@@ -1,0 +1,1052 @@
+#!/usr/bin/env python3
+"""
+《不是社工的社工》Podcast 靜態網站產生器
+零第三方相依套件（僅使用 Python 3 標準函式庫）。
+內建 SEO 結構化資料（JSON-LD / Open Graph / Sitemap）與台灣無障礙規範 2.1 AA（WCAG 2.1 AA）結構。
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import re
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT_DIR / "data"
+CONTENT_DIR = ROOT_DIR / "content"
+STATIC_DIR = ROOT_DIR / "static"
+
+
+def esc(text: str) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def parse_timestamp_to_seconds(ts: str) -> float:
+    """將 HH:MM:SS,mmm 或 HH:MM:SS 轉換為秒數。"""
+    ts = ts.strip().replace(",", ".")
+    parts = ts.split(":")
+    if len(parts) == 3:
+        return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+    if len(parts) == 2:
+        return int(parts[0]) * 60 + float(parts[1])
+    return float(parts[0])
+
+
+def format_display_time(seconds: float) -> str:
+    """格式化時間顯示為 MM:SS（若超過 1 小時則為 HH:MM:SS）。"""
+    total = int(seconds)
+    h, rem = divmod(total, 3600)
+    m, s = divmod(rem, 60)
+    if h > 0:
+        return f"{h:02d}:{m:02d}:{s:02d}"
+    return f"{m:02d}:{s:02d}"
+
+
+def parse_srt(srt_path: Path) -> list[dict[str, Any]]:
+    """解析 SRT 檔案為字幕項目清單。"""
+    if not srt_path.exists():
+        return []
+
+    raw = srt_path.read_text(encoding="utf-8-sig").strip()
+    blocks = re.split(r"\r?\n\r?\n+", raw)
+    cues: list[dict[str, Any]] = []
+
+    time_re = re.compile(
+        r"(\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,\.]\d{3})"
+    )
+
+    for block in blocks:
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if len(lines) < 2:
+            continue
+        match = time_re.search(lines[1] if len(lines) >= 2 else "")
+        text_start = 2
+        if not match:
+            match = time_re.search(lines[0])
+            text_start = 1
+        if not match:
+            continue
+
+        start_sec = parse_timestamp_to_seconds(match.group(1))
+        end_sec = parse_timestamp_to_seconds(match.group(2))
+        text = " ".join(lines[text_start:]).strip()
+        if text:
+            cues.append(
+                {
+                    "start": start_sec,
+                    "end": end_sec,
+                    "time_label": format_display_time(start_sec),
+                    "text": text,
+                }
+            )
+    return cues
+
+
+def group_cues_into_paragraphs(cues: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    將零碎的單句 SRT 合併為易於閱讀的段落，同時保留段落起始時間。
+    合併條件：字數達 ~110 字、或達 4 句、或兩句間停頓 >= 1.2 秒時分段。
+    """
+    paragraphs: list[dict[str, Any]] = []
+    current_texts: list[str] = []
+    current_start: float | None = None
+    prev_end: float | None = None
+
+    def flush() -> None:
+        nonlocal current_texts, current_start
+        if current_texts and current_start is not None:
+            joined = "，".join(t.rstrip("，,。.") for t in current_texts)
+            if not joined.endswith(("？", "！", "。", "?", "!")):
+                joined += "。"
+            paragraphs.append(
+                {
+                    "start": current_start,
+                    "time_label": format_display_time(current_start),
+                    "text": joined,
+                }
+            )
+        current_texts = []
+        current_start = None
+
+    for cue in cues:
+        pause = (cue["start"] - prev_end) if prev_end is not None else 0.0
+        current_len = sum(len(t) for t in current_texts)
+        if current_texts and (
+            pause >= 1.2 or len(current_texts) >= 4 or current_len >= 100
+        ):
+            flush()
+        if current_start is None:
+            current_start = cue["start"]
+        current_texts.append(cue["text"])
+        prev_end = cue["end"]
+
+    flush()
+    return paragraphs
+
+
+def group_cues_by_chapters(
+    cues: list[dict[str, Any]], chapters: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """將字幕依章節起始時間分組，每章內再合併為段落。"""
+    if not chapters:
+        return [
+            {
+                "id": "ch-full",
+                "start": "00:00",
+                "title": "完整逐字稿",
+                "paragraphs": group_cues_into_paragraphs(cues),
+            }
+        ]
+
+    parsed_chapters = [
+        {
+            "id": ch["id"],
+            "start_sec": parse_timestamp_to_seconds(ch["start"]),
+            "start_display": format_display_time(parse_timestamp_to_seconds(ch["start"])),
+            "title": ch["title"],
+            "cues": [],
+        }
+        for ch in chapters
+    ]
+    parsed_chapters.sort(key=lambda c: c["start_sec"])
+
+    for cue in cues:
+        target = parsed_chapters[0]
+        for ch in parsed_chapters:
+            if cue["start"] >= ch["start_sec"]:
+                target = ch
+            else:
+                break
+        target["cues"].append(cue)
+
+    return [
+        {
+            "id": ch["id"],
+            "start": ch["start_display"],
+            "title": ch["title"],
+            "paragraphs": group_cues_into_paragraphs(ch["cues"]),
+        }
+        for ch in parsed_chapters
+        if ch["cues"]
+    ]
+
+
+def external_link(url: str, label: str, css_class: str = "") -> str:
+    cls = f' class="{css_class}"' if css_class else ""
+    return (
+        f'<a href="{esc(url)}"{cls} target="_blank" rel="noopener noreferrer">'
+        f'{esc(label)}<span aria-hidden="true"> ↗</span>'
+        f'<span class="sr-only">（另開新視窗）</span></a>'
+    )
+
+
+def render_base_html(
+    *,
+    site: dict[str, Any],
+    page_title: str,
+    description: str,
+    canonical_path: str,
+    current_nav: str,
+    root_prefix: str,
+    main_html: str,
+    json_ld_list: list[dict[str, Any]],
+    og_type: str = "website",
+    extra_keywords: list[str] | None = None,
+) -> str:
+    full_title = (
+        f"{page_title}｜{site['site_name']}"
+        if page_title != site["site_name"]
+        else f"{site['site_name']}｜{site['tagline']}"
+    )
+    canonical_url = f"{site['base_url'].rstrip('/')}{canonical_path}"
+    og_image = f"{site['base_url'].rstrip('/')}/assets/og-cover.svg"
+
+    keywords = list(dict.fromkeys(site["keywords"] + (extra_keywords or [])))
+    json_ld_scripts = "\n  ".join(
+        f'<script type="application/ld+json">\n{json.dumps(obj, ensure_ascii=False, indent=2)}\n  </script>'
+        for obj in json_ld_list
+    )
+
+    nav_items = [
+        ("home", f"{root_prefix}index.html", "首頁"),
+        ("episodes", f"{root_prefix}episodes/index.html", "單集列表"),
+        ("about", f"{root_prefix}about.html", "關於我們"),
+        ("accessibility", f"{root_prefix}accessibility.html", "網站導覽與無障礙"),
+    ]
+    nav_links = []
+    for key, href, label in nav_items:
+        current_attr = ' aria-current="page"' if key == current_nav else ""
+        nav_links.append(f'<li><a href="{href}"{current_attr}>{label}</a></li>')
+    nav_html = "\n          ".join(nav_links)
+
+    yt = site["links"]["youtube"]
+    dc = site["links"]["discord"]
+    year = datetime.now(timezone.utc).year
+
+    return f"""<!DOCTYPE html>
+<html lang="{esc(site['language'])}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{esc(full_title)}</title>
+  <meta name="description" content="{esc(description)}">
+  <meta name="keywords" content="{esc(', '.join(keywords))}">
+  <link rel="canonical" href="{esc(canonical_url)}">
+  <link rel="icon" type="image/svg+xml" href="{root_prefix}assets/favicon.svg">
+
+  <!-- Open Graph / Social SEO -->
+  <meta property="og:type" content="{esc(og_type)}">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:site_name" content="{esc(site['site_name'])}">
+  <meta property="og:title" content="{esc(full_title)}">
+  <meta property="og:description" content="{esc(description)}">
+  <meta property="og:url" content="{esc(canonical_url)}">
+  <meta property="og:image" content="{esc(og_image)}">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{esc(full_title)}">
+  <meta name="twitter:description" content="{esc(description)}">
+  <meta name="twitter:image" content="{esc(og_image)}">
+
+  <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{root_prefix}assets/style.css">
+
+  <!-- 結構化資料 (JSON-LD) -->
+  {json_ld_scripts}
+</head>
+<body>
+  <a href="#main-content" class="skip-link">跳到主要內容</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
+        <a href="{root_prefix}index.html" class="site-brand">{esc(site['site_name'])}</a>
+      </div>
+
+      <nav class="main-nav" aria-label="主導覽列">
+        <ul>
+          {nav_html}
+        </ul>
+      </nav>
+
+      <div class="a11y-toolbar" role="region" aria-label="閱讀顯示設定">
+        <span class="sr-only">字體大小設定</span>
+        <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
+        <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
+        <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
+        <button type="button" class="tool-btn" id="theme-toggle" aria-pressed="false">深色模式</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div class="container">
+      <div class="content-anchor-bar">
+        <a href="#AC" id="AC" accesskey="C" title="中央主要內容區塊" class="accesskey">:::</a>
+      </div>
+      {main_html}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div style="margin-bottom: 1rem;">
+        <a href="#AZ" id="AZ" accesskey="Z" title="下方功能區塊" class="accesskey">:::</a>
+      </div>
+      <div class="footer-grid">
+        <div>
+          <h2 class="footer-heading">{esc(site['site_name'])}</h2>
+          <p>{esc(site['tagline'])}<br>{esc(site['subtitle'])}</p>
+        </div>
+        <div>
+          <h2 class="footer-heading">收聽與社群</h2>
+          <ul class="footer-links">
+            <li>{external_link(yt['url'], yt['label'] + '（搜尋「不是社工的社工」）')}</li>
+            <li>{external_link(dc['url'], dc['label'] + '（歡迎一起聊天）')}</li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="footer-heading">網站資訊</h2>
+          <ul class="footer-links">
+            <li><a href="{root_prefix}episodes/index.html">所有單集與逐字稿</a></li>
+            <li><a href="{root_prefix}about.html">關於主持人與節目理念</a></li>
+            <li><a href="{root_prefix}accessibility.html">網站導覽與無障礙 2.1 AA 宣告</a></li>
+            <li><a href="{root_prefix}sitemap.xml">XML Sitemap</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© {year} {esc(site['site_name'])} Podcast.</span>
+        <span>本網站依無障礙網頁開發規範 2.1 版 AA 級原則建置。</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="{root_prefix}assets/main.js" defer></script>
+</body>
+</html>
+"""
+
+
+def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
+    latest = episodes[0] if episodes else None
+    yt = site["links"]["youtube"]
+    dc = site["links"]["discord"]
+
+    latest_html = ""
+    if latest:
+        tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in latest["tags"])
+        chapters_preview = "".join(
+            f'<li><span class="chapter-time">{esc(ch["start"])}</span> {esc(ch["title"])}</li>'
+            for ch in latest["chapters"][:5]
+        )
+        latest_html = f"""
+      <section class="section" aria-labelledby="latest-heading">
+        <div class="section-header">
+          <h2 id="latest-heading">最新單集</h2>
+          <a href="episodes/index.html">瀏覽全部單集</a>
+        </div>
+        <article class="card-featured">
+          <div class="meta-row">
+            <span class="ep-badge">{esc(latest['number'])}</span>
+            <time datetime="{esc(latest['date_published'])}">{esc(latest['date_published'])}</time>
+            <span>片長 {esc(latest['duration'])}</span>
+            <span>主持：{esc('、'.join(latest['hosts']))}</span>
+          </div>
+          <h3><a href="episodes/{esc(latest['slug'])}.html">{esc(latest['number'])}：{esc(latest['title'])}</a></h3>
+          <p>{esc(latest['summary'])}</p>
+          <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
+          <details style="margin-bottom: 1.25rem;">
+            <summary style="cursor: pointer; font-weight: 700;">快速預覽本集章節</summary>
+            <ul style="margin-top: 0.75rem; padding-left: 1.25rem;">
+              {chapters_preview}
+            </ul>
+          </details>
+          <div class="btn-group">
+            <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary">閱讀本集重點與完整逐字稿</a>
+            {external_link(latest['links']['youtube'], '前往 YouTube 收聽', 'btn btn-secondary')}
+          </div>
+        </article>
+      </section>
+"""
+
+    manifesto_cards = "".join(
+        f"""
+        <article class="card">
+          <h3>{esc(item['title'])}</h3>
+          <p>{esc(item['body'])}</p>
+        </article>"""
+        for item in site["manifesto"]
+    )
+
+    topic_cards = "".join(
+        f"""
+        <article class="card">
+          <h3>{esc(topic['name'])}</h3>
+          <p>{esc(topic['detail'])}</p>
+        </article>"""
+        for topic in site["topics"]
+    )
+
+    host_cards = "".join(
+        f"""
+        <article class="card">
+          <h3>{esc(host['name'])}</h3>
+          <p class="meta-row" style="margin-bottom: 0.75rem;">{esc(host['role'])}</p>
+          <p>{esc(host['bio'])}</p>
+          <ul class="tag-list" aria-label="{esc(host['name'])}關注領域">
+            {''.join(f'<li class="tag">{esc(f)}</li>' for f in host['focus'])}
+          </ul>
+        </article>"""
+        for host in site["hosts"]
+    )
+
+    main_html = f"""
+      <section class="hero" aria-labelledby="hero-title">
+        <span class="hero-eyebrow">PODCAST · 社會學 × 心理學 × 倡議對談</span>
+        <h1 id="hero-title">{esc(site['site_name'])}</h1>
+        <p class="hero-tagline">{esc(site['tagline'])}</p>
+        <p class="hero-lead">
+          由同名 YouTube 頻道的<strong>馬尾</strong>，與 18 歲的倡議者<strong>賴奕帆</strong>共同主持。
+          同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
+        </p>
+        <div class="btn-group">
+          <a href="episodes/{esc(latest['slug']) if latest else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
+          {external_link(yt['url'], 'YouTube 頻道', 'btn btn-secondary')}
+          {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
+        </div>
+      </section>
+
+      {latest_html}
+
+      <section class="section" aria-labelledby="manifesto-heading">
+        <div class="section-header">
+          <h2 id="manifesto-heading">節目理念</h2>
+        </div>
+        <blockquote class="manifesto-quote">
+          「請用我們說了什麼來認識我們，而不是學經歷或智商。」
+        </blockquote>
+        <div class="grid-3">
+          {manifesto_cards}
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="topics-heading">
+        <div class="section-header">
+          <h2 id="topics-heading">你會在這聽到什麼議題</h2>
+        </div>
+        <div class="grid-3">
+          {topic_cards}
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="hosts-heading">
+        <div class="section-header">
+          <h2 id="hosts-heading">共同主持人</h2>
+          <a href="about.html">了解更多背景</a>
+        </div>
+        <div class="grid-2">
+          {host_cards}
+        </div>
+      </section>
+    """
+
+    json_ld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": site["site_name"],
+            "url": site["base_url"],
+            "description": site["description"],
+            "inLanguage": site["language"],
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "PodcastSeries",
+            "name": site["site_name"],
+            "description": site["description"],
+            "url": site["base_url"],
+            "inLanguage": site["language"],
+            "author": [
+                {"@type": "Person", "name": h["name"], "description": h["role"]}
+                for h in site["hosts"]
+            ],
+            "sameAs": [yt["url"], dc["url"]],
+        },
+    ]
+
+    return render_base_html(
+        site=site,
+        page_title=site["site_name"],
+        description=site["description"],
+        canonical_path="/",
+        current_nav="home",
+        root_prefix="",
+        main_html=main_html,
+        json_ld_list=json_ld,
+    )
+
+
+def build_episodes_index_page(
+    site: dict[str, Any], episodes: list[dict[str, Any]]
+) -> str:
+    all_tags = sorted({tag for ep in episodes for tag in ep["tags"]})
+    filter_buttons = '<button type="button" class="filter-btn" data-tag-filter="all" aria-pressed="true">全部標籤</button>' + "".join(
+        f'<button type="button" class="filter-btn" data-tag-filter="{esc(t)}" aria-pressed="false">{esc(t)}</button>'
+        for t in all_tags
+    )
+
+    cards_html = "".join(
+        f"""
+        <article class="card" data-episode-tags="{esc(','.join(ep['tags']))}" style="margin-bottom: 1.25rem;">
+          <div class="meta-row">
+            <span class="ep-badge">{esc(ep['number'])}</span>
+            <time datetime="{esc(ep['date_published'])}">{esc(ep['date_published'])}</time>
+            <span>片長 {esc(ep['duration'])}</span>
+            <span>主持：{esc('、'.join(ep['hosts']))}</span>
+          </div>
+          <h2><a href="{esc(ep['slug'])}.html">{esc(ep['number'])}：{esc(ep['title'])}</a></h2>
+          <p>{esc(ep['summary'])}</p>
+          <ul class="tag-list" aria-label="單集主題標籤">
+            {''.join(f'<li class="tag">{esc(t)}</li>' for t in ep['tags'])}
+          </ul>
+          <a href="{esc(ep['slug'])}.html" class="btn btn-primary">閱讀重點與完整逐字稿</a>
+        </article>"""
+        for ep in episodes
+    )
+
+    main_html = f"""
+      <nav class="breadcrumb" aria-label="目前位置">
+        <ol>
+          <li><a href="../index.html">首頁</a></li>
+          <li aria-current="page">單集列表</li>
+        </ol>
+      </nav>
+
+      <h1>單集列表與完整逐字稿</h1>
+      <p class="hero-lead">每一集皆附有章節時間軸與完整逐字稿（符合無障礙規範 WCAG 2.1 AA 文字替代方案），方便檢索、引用與閱讀。</p>
+
+      <div class="filter-bar" role="group" aria-label="依主題標籤篩選單集">
+        {filter_buttons}
+      </div>
+      <p id="episode-filter-status" class="search-status" aria-live="polite" style="margin-bottom: 1.25rem;"></p>
+
+      <section aria-label="所有單集">
+        {cards_html}
+      </section>
+    """
+
+    json_ld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "name": f"單集列表｜{site['site_name']}",
+            "url": f"{site['base_url']}/episodes/",
+            "description": f"{site['site_name']} Podcast 所有單集摘要、章節與完整逐字稿。",
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "首頁", "item": site["base_url"]},
+                {"@type": "ListItem", "position": 2, "name": "單集列表", "item": f"{site['base_url']}/episodes/"},
+            ],
+        },
+    ]
+
+    return render_base_html(
+        site=site,
+        page_title="單集列表",
+        description=f"瀏覽《{site['site_name']}》Podcast 全部單集摘要、章節時間軸與完整無障礙逐字稿。",
+        canonical_path="/episodes/",
+        current_nav="episodes",
+        root_prefix="../",
+        main_html=main_html,
+        json_ld_list=json_ld,
+    )
+
+
+def build_episode_detail_page(
+    site: dict[str, Any], ep: dict[str, Any], chapter_groups: list[dict[str, Any]]
+) -> str:
+    tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in ep["tags"])
+    takeaways_html = "".join(f"<li>{esc(item)}</li>" for item in ep.get("key_takeaways", []))
+
+    listen_buttons = []
+    if ep["links"].get("youtube"):
+        listen_buttons.append(
+            external_link(ep["links"]["youtube"], "前往 YouTube 收聽", "btn btn-primary")
+        )
+    if ep["links"].get("apple_podcasts"):
+        listen_buttons.append(
+            external_link(ep["links"]["apple_podcasts"], "Apple Podcasts", "btn btn-secondary")
+        )
+    if ep["links"].get("spotify"):
+        listen_buttons.append(
+            external_link(ep["links"]["spotify"], "Spotify", "btn btn-secondary")
+        )
+    listen_buttons.append(
+        external_link(site["links"]["discord"]["url"], "到 Discord 討論本集", "btn btn-secondary")
+    )
+
+    audio_html = ""
+    if ep["links"].get("audio_url"):
+        audio_html = f"""
+        <div class="card" style="margin-bottom: 1.5rem;">
+          <h2 style="font-size: 1.15rem;">線上收聽音檔</h2>
+          <audio controls preload="metadata" style="width: 100%;" aria-label="{esc(ep['number'])} {esc(ep['title'])} 音檔播放器">
+            <source src="{esc(ep['links']['audio_url'])}" type="audio/mpeg">
+            您的瀏覽器不支援內嵌音檔播放，請改用下方外部連結收聽或閱讀完整逐字稿。
+          </audio>
+        </div>
+        """
+
+    chapter_nav_items = "".join(
+        f"""
+        <li>
+          <a href="#{esc(ch['id'])}">
+            <span class="chapter-time">{esc(ch['start'])}</span>
+            <span>{esc(ch['title'])}</span>
+          </a>
+        </li>"""
+        for ch in chapter_groups
+    )
+
+    transcript_sections = []
+    for ch in chapter_groups:
+        blocks = "".join(
+            f"""
+            <div class="transcript-block">
+              <time class="transcript-time">{esc(p['time_label'])}</time>
+              <p class="transcript-text">{esc(p['text'])}</p>
+            </div>"""
+            for p in ch["paragraphs"]
+        )
+        transcript_sections.append(
+            f"""
+          <section class="transcript-chapter" id="{esc(ch['id'])}" aria-labelledby="{esc(ch['id'])}-title">
+            <h3 id="{esc(ch['id'])}-title">{esc(ch['start'])}｜{esc(ch['title'])}</h3>
+            {blocks}
+          </section>"""
+        )
+
+    main_html = f"""
+      <nav class="breadcrumb" aria-label="目前位置">
+        <ol>
+          <li><a href="../index.html">首頁</a></li>
+          <li><a href="index.html">單集列表</a></li>
+          <li aria-current="page">{esc(ep['number'])}：{esc(ep['title'])}</li>
+        </ol>
+      </nav>
+
+      <article>
+        <header style="border-bottom: 2px solid var(--ink); padding-bottom: 1.75rem; margin-bottom: 2rem;">
+          <div class="meta-row">
+            <span class="ep-badge">{esc(ep['number'])}</span>
+            <time datetime="{esc(ep['date_published'])}">發布日期：{esc(ep['date_published'])}</time>
+            <span>片長：{esc(ep['duration'])}</span>
+            <span>主持：{esc('、'.join(ep['hosts']))}</span>
+          </div>
+          <h1>{esc(ep['number'])}：{esc(ep['title'])}</h1>
+          <p class="hero-lead" style="margin-bottom: 1rem;">{esc(ep['summary'])}</p>
+          <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
+          <div class="btn-group">
+            {''.join(listen_buttons)}
+          </div>
+        </header>
+
+        {audio_html}
+
+        <section class="card" aria-labelledby="takeaways-heading" style="margin-bottom: 2rem;">
+          <h2 id="takeaways-heading">本集重點提要</h2>
+          <ul class="takeaway-list">
+            {takeaways_html}
+          </ul>
+        </section>
+
+        <div class="episode-layout">
+          <aside class="episode-sidebar" aria-label="章節目錄">
+            <nav class="chapter-nav" aria-labelledby="toc-heading">
+              <h2 id="toc-heading" style="font-size: 1.15rem; margin-bottom: 0.75rem;">章節快速跳轉</h2>
+              <ol>
+                {chapter_nav_items}
+              </ol>
+            </nav>
+          </aside>
+
+          <section aria-labelledby="transcript-heading">
+            <h2 id="transcript-heading">完整逐字稿</h2>
+            <p style="color: var(--ink-muted); font-size: 0.95rem;">
+              依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）提供完整文字逐字稿，可直接使用下方欄位搜尋關鍵字或切換時間軸顯示。
+            </p>
+
+            <div class="transcript-controls" role="search" aria-label="逐字稿搜尋與顯示控制">
+              <div class="search-field">
+                <label for="transcript-search">搜尋本集逐字稿關鍵字</label>
+                <input type="search" id="transcript-search" placeholder="例如：覺醒浪潮、泛性戀、特殊選才、A 到 B" autocomplete="off">
+              </div>
+              <button type="button" id="toggle-timestamps" class="tool-btn" aria-pressed="false" style="min-height: 44px;">隱藏時間軸</button>
+              <p id="transcript-search-status" class="search-status" aria-live="polite"></p>
+            </div>
+
+            <div id="transcript-content">
+              {''.join(transcript_sections)}
+            </div>
+          </section>
+        </div>
+      </article>
+    """
+
+    ep_url = f"{site['base_url']}/episodes/{ep['slug']}.html"
+    json_ld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "PodcastEpisode",
+            "name": f"{ep['number']}：{ep['title']}",
+            "episodeNumber": ep["number"],
+            "description": ep["summary"],
+            "datePublished": ep["date_published"],
+            "timeRequired": ep["duration_iso"],
+            "url": ep_url,
+            "inLanguage": site["language"],
+            "keywords": ", ".join(ep["tags"]),
+            "partOfSeries": {
+                "@type": "PodcastSeries",
+                "name": site["site_name"],
+                "url": site["base_url"],
+            },
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "首頁", "item": site["base_url"]},
+                {"@type": "ListItem", "position": 2, "name": "單集列表", "item": f"{site['base_url']}/episodes/"},
+                {"@type": "ListItem", "position": 3, "name": f"{ep['number']}：{ep['title']}", "item": ep_url},
+            ],
+        },
+    ]
+
+    return render_base_html(
+        site=site,
+        page_title=f"{ep['number']}：{ep['title']}",
+        description=ep["summary"],
+        canonical_path=f"/episodes/{ep['slug']}.html",
+        current_nav="episodes",
+        root_prefix="../",
+        main_html=main_html,
+        json_ld_list=json_ld,
+        og_type="article",
+        extra_keywords=ep["tags"],
+    )
+
+
+def build_about_page(site: dict[str, Any]) -> str:
+    yt = site["links"]["youtube"]
+    dc = site["links"]["discord"]
+    host_sections = "".join(
+        f"""
+        <article class="card" style="margin-bottom: 1.25rem;">
+          <h3>{esc(h['name'])}</h3>
+          <p class="meta-row">{esc(h['role'])}</p>
+          <p>{esc(h['bio'])}</p>
+          <p style="margin-bottom: 0.4rem; font-weight: 700;">關注與討論主題：</p>
+          <ul class="tag-list">
+            {''.join(f'<li class="tag">{esc(f)}</li>' for f in h['focus'])}
+          </ul>
+        </article>"""
+        for h in site["hosts"]
+    )
+
+    main_html = f"""
+      <nav class="breadcrumb" aria-label="目前位置">
+        <ol>
+          <li><a href="index.html">首頁</a></li>
+          <li aria-current="page">關於我們</li>
+        </ol>
+      </nav>
+
+      <div class="reading-container">
+        <h1>關於《{esc(site['site_name'])}》</h1>
+        <p class="hero-tagline">{esc(site['tagline'])}</p>
+        <p>{esc(site['description'])}</p>
+        <p>
+          同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
+        </p>
+        <blockquote class="manifesto-quote">
+          請用我們說了什麼來認識我們，而不是學經歷或智商。
+        </blockquote>
+
+        <section class="section" aria-labelledby="about-hosts">
+          <h2 id="about-hosts">主持人介紹</h2>
+          {host_sections}
+        </section>
+
+        <section class="section" aria-labelledby="about-community">
+          <h2 id="about-community">追蹤與加入討論</h2>
+          <p>如果你喜歡我們的討論風格，或對任何一集的論述有不同想法，歡迎透過以下管道持續關注與對話：</p>
+          <div class="btn-group">
+            {external_link(yt['url'], 'YouTube 搜尋「不是社工的社工」', 'btn btn-primary')}
+            {external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn btn-secondary')}
+          </div>
+        </section>
+      </div>
+    """
+
+    json_ld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "AboutPage",
+            "name": f"關於我們｜{site['site_name']}",
+            "url": f"{site['base_url']}/about.html",
+            "description": site["description"],
+        }
+    ]
+
+    return render_base_html(
+        site=site,
+        page_title="關於我們",
+        description=site["description"],
+        canonical_path="/about.html",
+        current_nav="about",
+        root_prefix="",
+        main_html=main_html,
+        json_ld_list=json_ld,
+    )
+
+
+def build_accessibility_page(
+    site: dict[str, Any], episodes: list[dict[str, Any]]
+) -> str:
+    ep_links = "".join(
+        f'<li><a href="episodes/{esc(ep["slug"])}.html">{esc(ep["number"])}：{esc(ep["title"])}（含完整逐字稿）</a></li>'
+        for ep in episodes
+    )
+    dc = site["links"]["discord"]
+
+    main_html = f"""
+      <nav class="breadcrumb" aria-label="目前位置">
+        <ol>
+          <li><a href="index.html">首頁</a></li>
+          <li aria-current="page">網站導覽與無障礙宣告</li>
+        </ol>
+      </nav>
+
+      <div class="reading-container">
+        <h1>網站導覽與無障礙 2.1 AA 設計宣告</h1>
+        <p>
+          本網站依循中華民國數位發展部《網站無障礙規範 2.1 版》AA 級（對應國際標準 W3C WCAG 2.1 Level AA）原則設計與建置，致力於讓所有使用者——包含使用螢幕閱讀器、純鍵盤操作、低視能或聽覺障礙的朋友——皆能順暢取得本 Podcast 的所有內容與論述。
+        </p>
+
+        <section class="section" aria-labelledby="accesskey-heading">
+          <h2 id="accesskey-heading">快速鍵（Accesskey）使用說明</h2>
+          <p>
+            本網站於頁首、主要內容與頁尾皆設有導盲磚定位點（<code>:::</code>）。各作業系統與瀏覽器觸發方式如下：
+          </p>
+          <ul>
+            <li><strong>Windows（Chrome / Edge / Safari）：</strong><kbd>Alt</kbd> + 快速鍵</li>
+            <li><strong>Windows（Firefox）：</strong><kbd>Alt</kbd> + <kbd>Shift</kbd> + 快速鍵</li>
+            <li><strong>macOS（Chrome / Edge / Safari / Firefox）：</strong><kbd>Control</kbd> + <kbd>Option</kbd> + 快速鍵</li>
+          </ul>
+          <div class="table-wrap">
+            <table>
+              <caption>本網站快速鍵對應區塊一覽表</caption>
+              <thead>
+                <tr>
+                  <th scope="col">快速鍵</th>
+                  <th scope="col">對應區塊</th>
+                  <th scope="col">功能說明</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><kbd>U</kbd></td>
+                  <td>上方功能區塊</td>
+                  <td>包含網站名稱、主導覽列、字體大小與深淺主題切換工具列。</td>
+                </tr>
+                <tr>
+                  <td><kbd>C</kbd></td>
+                  <td>中央主要內容區塊</td>
+                  <td>本頁核心文章、單集介紹與完整逐字稿所在區域（亦可於進站後按 <kbd>Tab</kbd> 鍵直接點擊「跳到主要內容」）。</td>
+                </tr>
+                <tr>
+                  <td><kbd>Z</kbd></td>
+                  <td>下方功能區塊</td>
+                  <td>頁尾社群連結、網站導覽與無障礙宣告資訊。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="section" aria-labelledby="a11y-features-heading">
+          <h2 id="a11y-features-heading">本網站落實的無障礙設計項目</h2>
+          <ul>
+            <li><strong>完整音訊文字替代方案（WCAG 1.2.1）：</strong>每一集 Podcast 皆提供分章節、附時間軸且支援關鍵字即時篩選的完整逐字稿。</li>
+            <li><strong>高對比色彩與雙主題（WCAG 1.4.3 / 1.4.11）：</strong>淺色與深色模式之內文對比度皆遠高於 4.5:1，互動元件邊框與焦點指示亦大於 3:1。</li>
+            <li><strong>彈性字級與響應式重排（WCAG 1.4.4 / 1.4.10）：</strong>全站採用相對單位 <code>rem</code>，支援瀏覽器縮放至 200% 及 320px 寬度無水平捲軸，並內建「標準／大／特大」字級切換。</li>
+            <li><strong>完整鍵盤操作與清晰焦點（WCAG 2.1.1 / 2.4.7）：</strong>所有按鈕、連結與搜尋欄皆可透過鍵盤操作，並具備高辨識度的焦點外框（Focus Ring）。</li>
+            <li><strong>漸進增強（Progressive Enhancement）：</strong>即使在關閉 JavaScript 的環境下，所有頁面內容、導覽與完整逐字稿仍可正常閱讀。</li>
+            <li><strong>降低動態效果偏好（Reduced Motion）：</strong>自動偵測作業系統的 <code>prefers-reduced-motion</code> 設定並關閉捲動動畫。</li>
+          </ul>
+        </section>
+
+        <section class="section" aria-labelledby="sitemap-heading">
+          <h2 id="sitemap-heading">網站架構導覽（Site Map）</h2>
+          <ul>
+            <li><a href="index.html">1. 首頁</a></li>
+            <li>
+              <a href="episodes/index.html">2. 單集列表</a>
+              <ul>
+                {ep_links}
+              </ul>
+            </li>
+            <li><a href="about.html">3. 關於我們</a></li>
+            <li><a href="accessibility.html">4. 網站導覽與無障礙宣告</a></li>
+          </ul>
+        </section>
+
+        <section class="section" aria-labelledby="feedback-heading">
+          <h2 id="feedback-heading">無障礙體驗回饋</h2>
+          <p>
+            若您在瀏覽本網站或使用輔助科技時遇到任何操作障礙，歡迎透過 {external_link(dc['url'], 'Discord 社群')} 告知我們，我們會盡速改善。
+          </p>
+        </section>
+      </div>
+    """
+
+    json_ld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": f"網站導覽與無障礙宣告｜{site['site_name']}",
+            "url": f"{site['base_url']}/accessibility.html",
+            "description": "本網站快速鍵說明、網站架構導覽與無障礙規範 2.1 版 AA 級設計宣告。",
+        }
+    ]
+
+    return render_base_html(
+        site=site,
+        page_title="網站導覽與無障礙宣告",
+        description="《不是社工的社工》Podcast 網站導覽、快速鍵（Accesskey）說明與無障礙 2.1 AA 設計宣告。",
+        canonical_path="/accessibility.html",
+        current_nav="accessibility",
+        root_prefix="",
+        main_html=main_html,
+        json_ld_list=json_ld,
+    )
+
+
+def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
+    base = site["base_url"].rstrip("/")
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    urls = [
+        (f"{base}/", today, "1.0"),
+        (f"{base}/episodes/", today, "0.9"),
+        (f"{base}/about.html", today, "0.7"),
+        (f"{base}/accessibility.html", today, "0.5"),
+    ]
+    for ep in episodes:
+        urls.append(
+            (f"{base}/episodes/{ep['slug']}.html", ep["date_published"], "0.9")
+        )
+
+    entries = "\n".join(
+        f"""  <url>
+    <loc>{esc(loc)}</loc>
+    <lastmod>{esc(lastmod)}</lastmod>
+    <priority>{priority}</priority>
+  </url>"""
+        for loc, lastmod, priority in urls
+    )
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+{entries}
+</urlset>
+"""
+
+
+def build_site(out_dir: Path) -> None:
+    site = json.loads((DATA_DIR / "site.json").read_text(encoding="utf-8"))
+
+    episodes_dir = CONTENT_DIR / "episodes"
+    episodes: list[dict[str, Any]] = []
+    episode_transcripts: dict[str, list[dict[str, Any]]] = {}
+
+    if episodes_dir.exists():
+        for meta_path in sorted(episodes_dir.glob("*/meta.json")):
+            ep = json.loads(meta_path.read_text(encoding="utf-8"))
+            srt_path = meta_path.parent / "transcript.srt"
+            cues = parse_srt(srt_path)
+            chapter_groups = group_cues_by_chapters(cues, ep.get("chapters", []))
+            episodes.append(ep)
+            episode_transcripts[ep["slug"]] = chapter_groups
+
+    # 依發布日期由新到舊排序
+    episodes.sort(key=lambda e: (e["date_published"], e["slug"]), reverse=True)
+
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "episodes").mkdir(parents=True, exist_ok=True)
+
+    # 複製靜態資源
+    if STATIC_DIR.exists():
+        shutil.copytree(STATIC_DIR, out_dir, dirs_exist_ok=True)
+
+    # 寫入各 HTML 頁面
+    (out_dir / "index.html").write_text(
+        build_home_page(site, episodes), encoding="utf-8"
+    )
+    (out_dir / "episodes" / "index.html").write_text(
+        build_episodes_index_page(site, episodes), encoding="utf-8"
+    )
+    for ep in episodes:
+        (out_dir / "episodes" / f"{ep['slug']}.html").write_text(
+            build_episode_detail_page(site, ep, episode_transcripts[ep["slug"]]),
+            encoding="utf-8",
+        )
+    (out_dir / "about.html").write_text(build_about_page(site), encoding="utf-8")
+    (out_dir / "accessibility.html").write_text(
+        build_accessibility_page(site, episodes), encoding="utf-8"
+    )
+
+    # SEO 與 GitHub Pages 必要檔案
+    (out_dir / "sitemap.xml").write_text(
+        build_sitemap_xml(site, episodes), encoding="utf-8"
+    )
+    (out_dir / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\n\nSitemap: {site['base_url'].rstrip('/')}/sitemap.xml\n",
+        encoding="utf-8",
+    )
+    if site.get("domain"):
+        (out_dir / "CNAME").write_text(f"{site['domain']}\n", encoding="utf-8")
+    (out_dir / ".nojekyll").write_text("", encoding="utf-8")
+
+    print(f"Built {len(episodes)} episode(s) -> {out_dir}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build the Podcast static site.")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT_DIR / "_site",
+        help="Output directory (default: _site)",
+    )
+    args = parser.parse_args()
+    build_site(args.out)
+
+
+if __name__ == "__main__":
+    main()
