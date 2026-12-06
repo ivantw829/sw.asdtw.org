@@ -6,6 +6,13 @@
   "base_url": "https://sw.asdtw.org",
   "email": "sw@asdtw.org",
   "language": "zh-Hant-TW",
+  "powered_by": {
+    "label": "Powered by",
+    "name": "福爾摩沙自閉大公社",
+    "alt": "福爾摩沙自閉大公社（Formosa Autistic Commune）",
+    "url": "https://asdtw.org",
+    "logo": "assets/asdtw-logo.png"
+  },
   "description": "《不是社工的社工》由同名 YouTube 頻道的馬尾與 18 歲倡議者賴奕帆共同主持。聊聊社會學、心理學、哲學、邏輯、溝通、女性主義、台灣自己的「覺醒浪潮」，以及身心障礙、自閉症、青少年精神衛生、毒品危害防制、交通安全、家庭暴力與多元性別。",
   "keywords": [
     "不是社工的社工",
@@ -28,6 +35,16 @@
     "邏輯溝通"
   ],
   "links": {
+    "youtube": {
+      "label": "YouTube 頻道",
+      "url": "https://www.youtube.com/@nonsocialworker",
+      "description": "在 YouTube 收聽完整 Podcast，並觀看更多議題評論與延伸影片"
+    },
+    "youtube_music": {
+      "label": "YouTube Music",
+      "url": "https://music.youtube.com/playlist?list=PLMJuRWEq_T2E",
+      "description": "在 YouTube Music 收聽完整 Podcast 播放清單"
+    },
     "soundon": {
       "label": "SoundOn 聲浪",
       "url": "https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67",
@@ -42,16 +59,6 @@
       "label": "KKBOX",
       "url": "https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj",
       "description": "在 KKBOX Podcast 訂閱與收聽"
-    },
-    "youtube_music": {
-      "label": "YouTube Music",
-      "url": "https://music.youtube.com/playlist?list=PLMJuRWEq_T2E",
-      "description": "在 YouTube Music 收聽完整 Podcast 播放清單"
-    },
-    "youtube": {
-      "label": "YouTube 頻道",
-      "url": "https://www.youtube.com/@nonsocialworker",
-      "description": "搜尋「不是社工的社工」，觀看更多議題評論與延伸影片"
     },
     "discord": {
       "label": "Discord 社群",

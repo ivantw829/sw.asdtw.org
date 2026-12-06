@@ -14,6 +14,9 @@
   --accent-hover: #0f214d;
   --accent-ink: #ffffff;
   --accent-soft: #fbf0c9;
+  --yt-accent: #b91c1c;
+  --yt-accent-hover: #991b1b;
+  --yt-accent-ink: #ffffff;
   --gold: #e5a414;
   --border: #d8d3c4;
   --border-strong: #5c6478;
@@ -43,6 +46,9 @@
   --accent-hover: #ffd166;
   --accent-ink: #0e1526;
   --accent-soft: #253457;
+  --yt-accent: #dc2626;
+  --yt-accent-hover: #b91c1c;
+  --yt-accent-ink: #ffffff;
   --gold: #f5bc38;
   --border: #2c3b5e;
   --border-strong: #8e9bb8;
@@ -440,6 +446,18 @@ main {
   color: var(--accent-ink);
 }
 
+.btn-youtube {
+  background-color: var(--yt-accent);
+  color: var(--yt-accent-ink);
+  border-color: var(--yt-accent);
+}
+
+.btn-youtube:hover {
+  background-color: var(--yt-accent-hover);
+  border-color: var(--yt-accent-hover);
+  color: var(--yt-accent-ink);
+}
+
 .btn-secondary {
   background-color: var(--surface);
   color: var(--ink);
@@ -490,6 +508,11 @@ main {
   border: 1.5px solid var(--border);
   border-radius: var(--radius-md);
   padding: 1.5rem;
+}
+
+.card-listen-primary {
+  border-color: var(--ink);
+  border-left: 5px solid var(--yt-accent);
 }
 
 .card-featured {
@@ -795,6 +818,45 @@ kbd {
 
 .footer-links li {
   margin-bottom: 0.5rem;
+}
+
+.footer-powered {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.footer-powered-label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  letter-spacing: 0.03em;
+}
+
+.footer-powered-link {
+  display: inline-block;
+  line-height: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.footer-powered-link img {
+  display: block;
+  width: min(100%, 220px);
+  height: auto;
+}
+
+.footer-powered-link:hover,
+.footer-powered-link:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(17, 29, 59, 0.16);
+  transform: translateY(-1px);
 }
 
 .footer-bottom {
