@@ -517,6 +517,19 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
         for host in site["hosts"]
     )
 
+    home_platform_order = [
+        "youtube_music",
+        "soundon",
+        "spotify",
+        "apple_podcasts",
+        "kkbox",
+        "youtube",
+    ]
+    home_platforms = [
+        (key, site["links"][key])
+        for key in home_platform_order
+        if site["links"].get(key) and site["links"][key].get("url")
+    ]
     listen_cards = "".join(
         f"""
         <article class="card{' card-listen-primary' if key == 'youtube_music' else ''}">
@@ -524,7 +537,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
           <p>{esc(item['description'])}</p>
           {external_link(item['url'], f"前往 {item['label']}" if key == 'youtube' else f"前往 {item['label']} 收聽", 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary')}
         </article>"""
-        for key, item in get_podcast_platforms(site)
+        for key, item in home_platforms
     )
 
     main_html = f"""
