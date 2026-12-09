@@ -124,6 +124,9 @@ body {
   font-size: 1rem;
   line-height: 1.8;
   overflow-wrap: break-word;
+  /* 中文排版（漸進增強）：避頭尾採嚴格規則，中英文、中文與數字之間自動留間距 */
+  line-break: strict;
+  text-autospace: normal;
   -webkit-tap-highlight-color: rgba(26, 53, 120, 0.12);
 }
 
@@ -205,6 +208,7 @@ h4 {
   margin-top: 0;
   color: var(--ink);
   letter-spacing: 0.02em;
+  text-wrap: balance;
 }
 
 h1 {
@@ -662,6 +666,8 @@ main {
 
 .breadcrumb li + li::before {
   content: "/";
+  /* 支援替代文字語法的瀏覽器不讓螢幕閱讀器念出分隔符號 */
+  content: "/" / "";
   margin-right: 0.4rem;
   color: var(--ink-muted);
 }
@@ -812,11 +818,93 @@ main {
   display: none;
 }
 
+/* 段落錨點（#t-秒數）：避開黏在上方的搜尋列，並以粗左框加底色標示被連結的段落 */
+.transcript-block {
+  scroll-margin-top: calc(var(--sticky-offset, 0px) + 1rem);
+}
+
+.transcript-block:target {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  border-left-width: 5px;
+}
+
+/* 逐字稿閱讀行寬：文字欄約 44rem（每行約 40 個中文字） */
+#transcript-content {
+  max-width: calc(var(--reading-width) + 8rem);
+}
+
 .transcript-time {
   font-family: var(--font-mono);
   font-size: 0.85rem;
   color: var(--ink-muted);
   padding-top: 0.2rem;
+  justify-self: start;
+  white-space: nowrap;
+}
+
+a.transcript-time {
+  color: var(--accent);
+}
+
+@media (hover: hover) {
+  a.transcript-time:hover {
+    color: var(--accent-hover);
+  }
+}
+
+/* 上一集／下一集 */
+.episode-pager {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--ink);
+}
+
+.episode-pager ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.episode-pager a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  height: 100%;
+  min-height: 44px;
+  padding: 0.85rem 1.1rem;
+  background-color: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.pager-next a {
+  text-align: right;
+}
+
+.pager-label {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.pager-title {
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) {
+  .episode-pager a:hover {
+    border-color: var(--accent);
+    background-color: var(--surface-alt);
+  }
 }
 
 .hide-timestamps .transcript-time {
@@ -1510,6 +1598,12 @@ kbd {
     display: none;
   }
 
+  /* 右側還有項目可捲動時，以漸層淡出提示（由 main.js 依捲動位置切換） */
+  .main-nav[data-more="true"] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  }
+
   .main-nav ul {
     flex-wrap: nowrap;
     gap: 0;
@@ -1758,5 +1852,115 @@ details[open] > .toc-summary::after,
   .card-featured,
   .transcript-block {
     border-color: CanvasText;
+  }
+}
+
+/* ==========================================================================
+   列印樣式：只留內容，隱藏導覽與互動工具，連結附上網址
+   ========================================================================== */
+@media print {
+  :root,
+  [data-theme="dark"] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-alt: #ffffff;
+    --ink: #000000;
+    --ink-muted: #333333;
+    --accent: #000000;
+    --accent-soft: #ffffff;
+    --border: #999999;
+    --border-strong: #555555;
+    --gold: #999999;
+  }
+
+  body {
+    font-size: 11pt;
+    line-height: 1.6;
+  }
+
+  .skip-link,
+  .accesskey,
+  .content-anchor-bar,
+  .a11y-panel,
+  .main-nav,
+  .breadcrumb,
+  .btn-group,
+  .more-listen,
+  .transcript-controls,
+  .episode-sidebar,
+  .episode-pager,
+  .filter-bar,
+  .back-to-top,
+  .site-footer .footer-grid,
+  .share-tools-card,
+  .share-footer nav {
+    display: none !important;
+  }
+
+  .site-header,
+  .site-footer {
+    border-width: 1px;
+    padding: 0.5rem 0;
+    margin: 0;
+  }
+
+  main {
+    padding: 1rem 0;
+  }
+
+  .container {
+    max-width: none;
+    padding: 0;
+  }
+
+  .episode-layout {
+    display: block;
+  }
+
+  #transcript-content {
+    max-width: none;
+  }
+
+  /* 列印時一律印出完整逐字稿（即使畫面上正在搜尋篩選） */
+  .transcript-chapter[hidden] {
+    display: block;
+  }
+
+  .transcript-block[hidden] {
+    display: grid;
+  }
+
+  .transcript-block,
+  .card,
+  .card-featured {
+    border: none;
+    padding: 0;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .transcript-chapter h3,
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  .hero-cover-wrap,
+  .share-hero-card {
+    box-shadow: none;
+  }
+
+  a.transcript-time {
+    text-decoration: none;
+  }
+
+  /* 內文中的外部連結印出網址，方便紙本讀者查找 */
+  main p a[href^="http"]::after,
+  main li a[href^="http"]::after {
+    content: "（" attr(href) "）";
+    font-size: 0.85em;
+    word-break: break-all;
   }
 }

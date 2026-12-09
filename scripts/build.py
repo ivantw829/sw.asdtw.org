@@ -217,6 +217,49 @@ def external_link(url: str, label: str, css_class: str = "", attrs: str = "") ->
     )
 
 
+def youtube_time_url(ep: dict[str, Any], seconds: float) -> str:
+    """回傳該集 YouTube 影片從指定秒數開始播放的網址；沒有 YouTube 單集連結時回傳空字串。"""
+    url = (ep.get("links") or {}).get("youtube") or ""
+    if "watch?v=" not in url and "youtu.be/" not in url:
+        return ""
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}t={int(seconds)}s"
+
+
+def render_episode_pager(
+    episodes: list[dict[str, Any]], ep: dict[str, Any], *, transcript: bool = False
+) -> str:
+    """單集頁／逐字稿頁底部的「上一集／下一集」導覽（episodes 為由新到舊排序）。"""
+    slugs = [e["slug"] for e in episodes]
+    if ep["slug"] not in slugs:
+        return ""
+    idx = slugs.index(ep["slug"])
+    older = episodes[idx + 1] if idx + 1 < len(episodes) else None
+    newer = episodes[idx - 1] if idx > 0 else None
+    if not older and not newer:
+        return ""
+    suffix = "逐字稿" if transcript else ""
+    items = []
+    if older:
+        items.append(
+            f'''<li class="pager-prev"><a href="{esc(older['slug'])}.html">'''
+            f'''<span class="pager-label"><span aria-hidden="true">← </span>上一集{suffix}</span>'''
+            f'''<span class="pager-title">{esc(older['number'])}：{esc(older['title'])}</span></a></li>'''
+        )
+    if newer:
+        items.append(
+            f'''<li class="pager-next"><a href="{esc(newer['slug'])}.html">'''
+            f'''<span class="pager-label">下一集{suffix}<span aria-hidden="true"> →</span></span>'''
+            f'''<span class="pager-title">{esc(newer['number'])}：{esc(newer['title'])}</span></a></li>'''
+        )
+    return f"""
+        <nav class="episode-pager" aria-label="上一集與下一集">
+          <ul>
+            {''.join(items)}
+          </ul>
+        </nav>"""
+
+
 def render_host_website_button(host: dict[str, Any]) -> str:
     website = host.get("website")
     if not website:
@@ -779,7 +822,10 @@ def build_episodes_index_page(
 
 
 def build_episode_detail_page(
-    site: dict[str, Any], ep: dict[str, Any], chapter_groups: list[dict[str, Any]]
+    site: dict[str, Any],
+    ep: dict[str, Any],
+    chapter_groups: list[dict[str, Any]],
+    episodes: list[dict[str, Any]],
 ) -> str:
     tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in ep["tags"])
     takeaways_html = "".join(f"<li>{esc(item)}</li>" for item in ep.get("key_takeaways", []))
@@ -889,6 +935,7 @@ def build_episode_detail_page(
           </div>
         </section>
       </article>
+      {render_episode_pager(episodes, ep)}
     """
 
     ep_url = f"{site['base_url']}/episodes/{ep['slug']}.html"
@@ -939,7 +986,10 @@ def build_episode_detail_page(
 
 
 def build_episode_transcript_page(
-    site: dict[str, Any], ep: dict[str, Any], chapter_groups: list[dict[str, Any]]
+    site: dict[str, Any],
+    ep: dict[str, Any],
+    chapter_groups: list[dict[str, Any]],
+    episodes: list[dict[str, Any]],
 ) -> str:
     chapter_nav_items = "".join(
         f"""
@@ -953,15 +1003,32 @@ def build_episode_transcript_page(
     )
 
     transcript_sections = []
-    for ch in chapter_groups:
-        blocks = "".join(
-            f"""
-            <div class="transcript-block">
-              <time class="transcript-time">{esc(p['time_label'])}</time>
+    used_block_ids: set[str] = set()
+
+    def render_block(p: dict[str, Any]) -> str:
+        seconds = int(p["start"])
+        block_id = f"t-{seconds}"
+        while block_id in used_block_ids:  # 同一秒開始的段落加上後綴，確保 id 不重複
+            block_id += "b"
+        used_block_ids.add(block_id)
+        time_html = f'<time datetime="PT{seconds}S">{esc(p["time_label"])}</time>'
+        yt_url = youtube_time_url(ep, p["start"])
+        if yt_url:
+            time_html = (
+                f'<a class="transcript-time" href="{esc(yt_url)}" target="_blank" rel="noopener noreferrer" '
+                f'aria-label="從 {esc(p["time_label"])} 開始在 YouTube 播放（另開新視窗）">'
+                f'{time_html}<span aria-hidden="true"> ↗</span></a>'
+            )
+        else:
+            time_html = f'<span class="transcript-time">{time_html}</span>'
+        return f"""
+            <div class="transcript-block" id="{block_id}">
+              {time_html}
               <p class="transcript-text">{esc(p['text'])}</p>
             </div>"""
-            for p in ch["paragraphs"]
-        )
+
+    for ch in chapter_groups:
+        blocks = "".join(render_block(p) for p in ch["paragraphs"])
         transcript_sections.append(
             f"""
           <section class="transcript-chapter" id="{esc(ch['id'])}" aria-labelledby="{esc(ch['id'])}-title">
@@ -971,6 +1038,13 @@ def build_episode_transcript_page(
         )
 
     ep_rel_url = f"../episodes/{esc(ep['slug'])}.html"
+    ytm_url = ep.get("links", {}).get("youtube_music") or site["links"]["youtube_music"]["url"]
+    listen_btn = external_link(ytm_url, "前往 YouTube Music 邊聽邊讀", "btn btn-youtube")
+    time_hint = (
+        "點選各段落的時間可在 YouTube 從該處開始播放。"
+        if youtube_time_url(ep, 0)
+        else ""
+    )
     search_placeholder = (
         "例如：" + "、".join(ep["tags"][:3]) if ep.get("tags") else "輸入關鍵字"
     )
@@ -994,10 +1068,11 @@ def build_episode_transcript_page(
           </div>
           <h1>{esc(ep['number'])}：{esc(ep['title'])} — 完整逐字稿</h1>
           <p class="page-header-note">
-            依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）提供完整文字逐字稿，可直接使用下方欄位搜尋關鍵字或切換時間軸顯示。
+            依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）提供完整文字逐字稿，可直接使用下方欄位搜尋關鍵字或切換時間軸顯示。{time_hint}
           </p>
           <div class="btn-group">
-            <a href="{ep_rel_url}" class="btn btn-secondary">← 返回單集簡介與收聽連結</a>
+            {listen_btn}
+            <a href="{ep_rel_url}" class="btn btn-secondary">← 返回單集簡介與其他收聽平台</a>
           </div>
         </header>
 
@@ -1016,8 +1091,8 @@ def build_episode_transcript_page(
           <section aria-labelledby="transcript-heading">
             <h2 id="transcript-heading">完整逐字稿</h2>
 
-            <div class="transcript-controls" role="search" aria-label="逐字稿搜尋與顯示控制">
-              <div class="search-field">
+            <div class="transcript-controls">
+              <div class="search-field" role="search" aria-label="逐字稿搜尋">
                 <label for="transcript-search">搜尋本集逐字稿關鍵字</label>
                 <input type="search" id="transcript-search" placeholder="{esc(search_placeholder)}" autocomplete="off">
               </div>
@@ -1031,6 +1106,7 @@ def build_episode_transcript_page(
           </section>
         </div>
       </article>
+      {render_episode_pager(episodes, ep, transcript=True)}
     """
 
     ep_url = f"{site['base_url']}/episodes/{ep['slug']}.html"
@@ -1636,11 +1712,15 @@ def build_site(out_dir: Path) -> None:
     )
     for ep in episodes:
         (out_dir / "episodes" / f"{ep['slug']}.html").write_text(
-            build_episode_detail_page(site, ep, episode_transcripts[ep["slug"]]),
+            build_episode_detail_page(
+                site, ep, episode_transcripts[ep["slug"]], episodes
+            ),
             encoding="utf-8",
         )
         (out_dir / "transcripts" / f"{ep['slug']}.html").write_text(
-            build_episode_transcript_page(site, ep, episode_transcripts[ep["slug"]]),
+            build_episode_transcript_page(
+                site, ep, episode_transcripts[ep["slug"]], episodes
+            ),
             encoding="utf-8",
         )
         share_dir = out_dir / "share" / ep["slug"]

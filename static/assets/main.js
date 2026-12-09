@@ -82,6 +82,26 @@
   updateStickyOffset();
   window.addEventListener("resize", updateStickyOffset);
 
+  // 手機版主導覽為單行橫向捲動：右側還有項目時加上淡出提示，並把目前頁面捲進可視範圍
+  const mainNav = document.querySelector(".main-nav");
+  if (mainNav) {
+    function updateNavHint() {
+      const more = mainNav.scrollLeft + mainNav.clientWidth < mainNav.scrollWidth - 4;
+      if (more) mainNav.setAttribute("data-more", "true");
+      else mainNav.removeAttribute("data-more");
+    }
+    const currentNavLink = mainNav.querySelector("[aria-current]");
+    if (currentNavLink && mainNav.scrollWidth > mainNav.clientWidth) {
+      mainNav.scrollLeft = Math.max(
+        0,
+        currentNavLink.offsetLeft - (mainNav.clientWidth - currentNavLink.offsetWidth) / 2
+      );
+    }
+    updateNavHint();
+    mainNav.addEventListener("scroll", updateNavHint, { passive: true });
+    window.addEventListener("resize", updateNavHint);
+  }
+
   const backToTop = document.querySelector("[data-back-to-top]");
   if (backToTop) {
     let ticking = false;
@@ -200,7 +220,7 @@
         .replace(/"/g, "&quot;");
     }
 
-    searchInput.addEventListener("input", function () {
+    function runSearch() {
       const query = searchInput.value.trim();
       let matchedCount = 0;
 
@@ -247,6 +267,33 @@
             : "找不到包含「" + query + "」的逐字稿段落。";
       }
       updateStickyOffset();
+    }
+
+    // 注音、倉頡等輸入法選字期間不篩選，選定後才搜尋；
+    // 並延遲 200 毫秒，避免每打一個字就重新篩選、讓螢幕閱讀器連續播報筆數
+    let composing = false;
+    let searchTimer = 0;
+
+    function scheduleSearch() {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(runSearch, 200);
+    }
+
+    searchInput.addEventListener("compositionstart", function () {
+      composing = true;
+    });
+    searchInput.addEventListener("compositionend", function () {
+      composing = false;
+      scheduleSearch();
+    });
+    searchInput.addEventListener("input", function (event) {
+      if (composing || event.isComposing) return;
+      scheduleSearch();
+    });
+    // 按 Enter 或點清除鈕時立即搜尋
+    searchInput.addEventListener("search", function () {
+      window.clearTimeout(searchTimer);
+      runSearch();
     });
   }
 
