@@ -197,15 +197,39 @@ def group_cues_by_chapters(
     ]
 
 
+# 全站唯一的收聽平台順序（首頁、單集頁、分享頁、頁尾、關於頁共用）
+PLATFORM_ORDER = ["youtube_music", "soundon", "spotify", "apple_podcasts", "kkbox", "youtube"]
+
+
 def get_podcast_platforms(site: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-    """回傳已設定網址的 Podcast 收聽平台清單（優先呈現 YouTube Music）。"""
-    order = ["youtube_music", "spotify", "apple_podcasts", "kkbox", "soundon", "youtube"]
+    """回傳已設定網址的 Podcast 收聽平台清單（依 PLATFORM_ORDER，優先呈現 YouTube Music）。"""
     result = []
-    for key in order:
+    for key in PLATFORM_ORDER:
         item = site["links"].get(key)
         if item and item.get("url"):
             result.append((key, item))
     return result
+
+
+def episode_platform_links(
+    site: dict[str, Any], ep: dict[str, Any], labels: dict[str, str]
+) -> list[tuple[str, str, str]]:
+    """回傳單集各平台的 (key, 網址, 按鈕文字)；單集沒有專屬連結時退回節目連結。"""
+    result = []
+    for key in PLATFORM_ORDER:
+        url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
+        if url and key in labels:
+            result.append((key, url, labels[key]))
+    return result
+
+
+def home_href(root_prefix: str) -> str:
+    """首頁連結：與 canonical 一致使用目錄網址，不帶 index.html。"""
+    return root_prefix or "./"
+
+
+def rss_url(site: dict[str, Any]) -> str:
+    return (site["links"].get("rss") or {}).get("url") or ""
 
 
 def external_link(url: str, label: str, css_class: str = "", attrs: str = "") -> str:
@@ -354,6 +378,86 @@ def og_image_for(site: dict[str, Any], ep: dict[str, Any] | None = None) -> tupl
     return f"{base}/assets/og-cover.jpg", COVER_ALT
 
 
+def render_head(
+    *,
+    site: dict[str, Any],
+    root_prefix: str,
+    full_title: str,
+    description: str,
+    keywords: list[str],
+    canonical_url: str,
+    og_title: str,
+    og_url: str,
+    og_type: str,
+    og_episode: dict[str, Any] | None,
+    json_ld_list: list[dict[str, Any]],
+    robots_meta: str | None = None,
+    published_time: str | None = None,
+) -> str:
+    """所有頁面共用的 <head>（一般頁面與獨立版型的分享頁都由這裡產生）。"""
+    og_image, og_alt = og_image_for(site, og_episode)
+    og_height = 1200 if og_image.endswith("og-cover.jpg") else 630
+    robots_tag = (
+        f'\n  <meta name="robots" content="{esc(robots_meta)}">' if robots_meta else ""
+    )
+    published_tag = (
+        f'\n  <meta property="article:published_time" content="{esc(published_time)}">'
+        if published_time
+        else ""
+    )
+    feed = rss_url(site)
+    feed_tag = (
+        f'\n  <link rel="alternate" type="application/rss+xml" '
+        f'title="{esc(site["site_name"])} Podcast RSS" href="{esc(feed)}">'
+        if feed
+        else ""
+    )
+    json_ld_scripts = "\n  ".join(
+        f'<script type="application/ld+json">\n{json.dumps(obj, ensure_ascii=False, indent=2)}\n  </script>'
+        for obj in json_ld_list
+    )
+    return f"""<head>
+  <meta charset="UTF-8">
+  {HEAD_VIEWPORT_META}
+  <title>{esc(full_title)}</title>
+  <meta name="description" content="{esc(description)}">
+  <meta name="keywords" content="{esc(', '.join(keywords))}">{robots_tag}
+  <link rel="canonical" href="{esc(canonical_url)}">{feed_tag}
+  <link rel="icon" href="{root_prefix}favicon.ico?v=2" sizes="32x32">
+  <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png?v=2">
+  <link rel="manifest" href="{root_prefix}site.webmanifest">
+
+  <!-- Open Graph / Social SEO -->
+  <meta property="og:type" content="{esc(og_type)}">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:site_name" content="{esc(site['site_name'])}">
+  <meta property="og:title" content="{esc(og_title)}">
+  <meta property="og:description" content="{esc(description)}">
+  <meta property="og:url" content="{esc(og_url)}">
+  <meta property="og:image" content="{esc(og_image)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="{og_height}">
+  <meta property="og:image:alt" content="{esc(og_alt)}">{published_tag}
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{esc(og_title)}">
+  <meta name="twitter:description" content="{esc(description)}">
+  <meta name="twitter:image" content="{esc(og_image)}">
+  <meta name="twitter:image:alt" content="{esc(og_alt)}">
+
+  <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{root_prefix}assets/style.css{asset_version('style.css')}">
+
+  <!-- 結構化資料 (JSON-LD) -->
+  {json_ld_scripts}
+</head>"""
+
+
 def render_base_html(
     *,
     site: dict[str, Any],
@@ -369,6 +473,7 @@ def render_base_html(
     robots_meta: str | None = None,
     og_episode: dict[str, Any] | None = None,
     nav_is_child: bool = False,
+    published_time: str | None = None,
 ) -> str:
     full_title = (
         f"{page_title}｜{site['site_name']}"
@@ -376,23 +481,26 @@ def render_base_html(
         else f"{site['site_name']}｜{site['tagline']}"
     )
     canonical_url = f"{site['base_url'].rstrip('/')}{canonical_path}"
-    og_image, og_alt = og_image_for(site, og_episode)
-    og_height = 1200 if og_image.endswith("og-cover.jpg") else 630
-
     keywords = list(dict.fromkeys(site["keywords"] + (extra_keywords or [])))
-    robots_tag = (
-        f'\n  <meta name="robots" content="{esc(robots_meta)}">'
-        if robots_meta
-        else ""
-    )
-    json_ld_scripts = "\n  ".join(
-        f'<script type="application/ld+json">\n{json.dumps(obj, ensure_ascii=False, indent=2)}\n  </script>'
-        for obj in json_ld_list
+    head_html = render_head(
+        site=site,
+        root_prefix=root_prefix,
+        full_title=full_title,
+        description=description,
+        keywords=keywords,
+        canonical_url=canonical_url,
+        og_title=full_title,
+        og_url=canonical_url,
+        og_type=og_type,
+        og_episode=og_episode,
+        json_ld_list=json_ld_list,
+        robots_meta=robots_meta,
+        published_time=published_time,
     )
 
     nav_items = [
-        ("home", f"{root_prefix}index.html", "首頁"),
-        ("episodes", f"{root_prefix}episodes/index.html", "單集列表"),
+        ("home", home_href(root_prefix), "首頁"),
+        ("episodes", f"{root_prefix}episodes/", "單集列表"),
         ("about", f"{root_prefix}about.html", "關於我們"),
         ("accessibility", f"{root_prefix}accessibility.html", "網站導覽與無障礙"),
     ]
@@ -404,13 +512,16 @@ def render_base_html(
         nav_links.append(f'<li><a href="{href}"{current_attr}>{label}</a></li>')
     nav_html = "\n          ".join(nav_links)
 
-    yt = site["links"]["youtube"]
     dc = site["links"]["discord"]
     year = datetime.now(timezone.utc).year
+    feed = rss_url(site)
+    footer_rss_item = (
+        f"\n            <li>{external_link(feed, '訂閱 Podcast RSS')}</li>" if feed else ""
+    )
     footer_listen_items = "\n            ".join(
         f"<li>{external_link(item['url'], item['label'])}</li>"
         for _, item in get_podcast_platforms(site)
-    ) + f"\n            <li>{external_link(dc['url'], dc['label'] + '（歡迎一起聊天）')}</li>"
+    ) + footer_rss_item + f"\n            <li>{external_link(dc['url'], dc['label'] + '（歡迎一起聊天）')}</li>"
 
     powered_by = site.get("powered_by")
     powered_by_html = ""
@@ -446,45 +557,7 @@ def render_base_html(
 
     return f"""<!DOCTYPE html>
 <html lang="{esc(site['language'])}">
-<head>
-  <meta charset="UTF-8">
-  {HEAD_VIEWPORT_META}
-  <title>{esc(full_title)}</title>
-  <meta name="description" content="{esc(description)}">
-  <meta name="keywords" content="{esc(', '.join(keywords))}">{robots_tag}
-  <link rel="canonical" href="{esc(canonical_url)}">
-  <link rel="icon" href="{root_prefix}favicon.ico?v=2" sizes="32x32">
-  <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png?v=2">
-  <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png?v=2">
-
-  <!-- Open Graph / Social SEO -->
-  <meta property="og:type" content="{esc(og_type)}">
-  <meta property="og:locale" content="zh_TW">
-  <meta property="og:site_name" content="{esc(site['site_name'])}">
-  <meta property="og:title" content="{esc(full_title)}">
-  <meta property="og:description" content="{esc(description)}">
-  <meta property="og:url" content="{esc(canonical_url)}">
-  <meta property="og:image" content="{esc(og_image)}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="{og_height}">
-  <meta property="og:image:alt" content="{esc(og_alt)}">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{esc(full_title)}">
-  <meta name="twitter:description" content="{esc(description)}">
-  <meta name="twitter:image" content="{esc(og_image)}">
-  <meta name="twitter:image:alt" content="{esc(og_alt)}">
-
-  <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{root_prefix}assets/style.css{asset_version('style.css')}">
-
-  <!-- 結構化資料 (JSON-LD) -->
-  {json_ld_scripts}
-</head>
+{head_html}
 <body>
   <a href="#main-content" class="skip-link">跳到主要內容</a>
 
@@ -492,7 +565,7 @@ def render_base_html(
     <div class="container header-inner">
       <div class="brand-group">
         <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
-        <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
+        <a href="{home_href(root_prefix)}" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
       </div>
 
       {A11Y_PANEL_HTML}
@@ -533,7 +606,7 @@ def render_base_html(
         <div>
           <h2 class="footer-heading">網站資訊</h2>
           <ul class="footer-links">
-            <li><a href="{root_prefix}episodes/index.html">所有單集與逐字稿</a></li>
+            <li><a href="{root_prefix}episodes/">所有單集與逐字稿</a></li>
             <li><a href="{root_prefix}about.html">關於主持人與節目理念</a></li>
             <li><a href="{root_prefix}accessibility.html">網站導覽與無障礙 2.1 AA 宣告</a></li>
             <li><a href="{root_prefix}sitemap.xml">XML Sitemap</a></li>
@@ -573,7 +646,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
       <section class="section" aria-labelledby="latest-heading">
         <div class="section-header">
           <h2 id="latest-heading">最新單集</h2>
-          <a href="episodes/index.html">瀏覽全部單集</a>
+          <a href="episodes/">瀏覽全部單集</a>
         </div>
         <article class="card-featured">
           <div class="meta-row">
@@ -633,19 +706,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
         for host in site["hosts"]
     )
 
-    home_platform_order = [
-        "youtube_music",
-        "soundon",
-        "spotify",
-        "apple_podcasts",
-        "kkbox",
-        "youtube",
-    ]
-    home_platforms = [
-        (key, site["links"][key])
-        for key in home_platform_order
-        if site["links"].get(key) and site["links"][key].get("url")
-    ]
+    home_platforms = get_podcast_platforms(site)
     listen_cards = "".join(
         f"""
         <article class="card{' card-listen-primary' if key == 'youtube_music' else ''}">
@@ -688,7 +749,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
         <div class="section-header">
           <h2 id="listen-heading">在哪裡收聽？</h2>
         </div>
-        <p class="cc-note"><strong>CC 字幕說明：</strong>僅於 <strong>YouTube</strong> 與 <strong>YouTube Music</strong> 平台收聽提供 CC 字幕；其他 Podcast 平台無內建字幕，歡迎搭配本站各單集的完整逐字稿閱讀。</p>
+        <p class="cc-note"><strong>CC 字幕說明：</strong>{esc(site['cc_note'])}；其他 Podcast 平台無內建字幕，歡迎搭配本站各單集的完整逐字稿閱讀。</p>
         <div class="grid-2">
           {listen_cards}
         </div>
@@ -755,6 +816,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
                 for h in site["hosts"]
             ],
             "sameAs": [item["url"] for _, item in get_podcast_platforms(site)] + [dc["url"]],
+            **({"webFeed": rss_url(site)} if rss_url(site) else {}),
         },
     ]
 
@@ -806,7 +868,7 @@ def build_episodes_index_page(
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
         <ol>
-          <li><a href="../index.html">首頁</a></li>
+          <li><a href="../">首頁</a></li>
           <li aria-current="page">單集列表</li>
         </ol>
       </nav>
@@ -831,6 +893,16 @@ def build_episodes_index_page(
             "name": f"單集列表｜{site['site_name']}",
             "url": f"{site['base_url']}/episodes/",
             "description": f"{site['site_name']} Podcast 所有單集摘要、章節與完整逐字稿。",
+            "hasPart": [
+                {
+                    "@type": "PodcastEpisode",
+                    "name": f"{ep['number']}：{ep['title']}",
+                    "episodeNumber": episode_number_int(ep),
+                    "datePublished": ep["date_published"],
+                    "url": f"{site['base_url']}/episodes/{ep['slug']}.html",
+                }
+                for ep in episodes
+            ],
         },
         {
             "@context": "https://schema.org",
@@ -864,20 +936,19 @@ def build_episode_detail_page(
     takeaways_html = "".join(f"<li>{esc(item)}</li>" for item in ep.get("key_takeaways", []))
 
     listen_buttons = []
-    platform_order = [
-        ("youtube_music", "前往 YouTube Music 收聽", "btn btn-youtube"),
-        ("spotify", "Spotify 收聽", "btn btn-secondary"),
-        ("apple_podcasts", "Apple Podcasts", "btn btn-secondary"),
-        ("kkbox", "KKBOX 收聽", "btn btn-secondary"),
-        ("soundon", "SoundOn 聲浪收聽", "btn btn-secondary"),
-        ("youtube", "YouTube 頻道", "btn btn-secondary"),
-    ]
+    platform_labels = {
+        "youtube_music": "前往 YouTube Music 收聽",
+        "soundon": "SoundOn 聲浪收聽",
+        "spotify": "Spotify 收聽",
+        "apple_podcasts": "Apple Podcasts",
+        "kkbox": "KKBOX 收聽",
+        "youtube": "YouTube 頻道",
+    }
     more_listen_buttons = []
-    for key, btn_label, css_cls in platform_order:
-        url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
-        if url:
-            target = listen_buttons if len(listen_buttons) < 3 else more_listen_buttons
-            target.append(external_link(url, btn_label, css_cls))
+    for key, url, btn_label in episode_platform_links(site, ep, platform_labels):
+        css_cls = "btn btn-youtube" if key == "youtube_music" else "btn btn-secondary"
+        target = listen_buttons if len(listen_buttons) < 3 else more_listen_buttons
+        target.append(external_link(url, btn_label, css_cls))
     more_listen_buttons.append(
         external_link(site["links"]["discord"]["url"], "到 Discord 討論本集", "btn btn-secondary")
     )
@@ -916,8 +987,8 @@ def build_episode_detail_page(
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
         <ol>
-          <li><a href="../index.html">首頁</a></li>
-          <li><a href="index.html">單集列表</a></li>
+          <li><a href="../">首頁</a></li>
+          <li><a href="./">單集列表</a></li>
           <li aria-current="page">{esc(ep['number'])}：{esc(ep['title'])}</li>
         </ol>
       </nav>
@@ -937,7 +1008,7 @@ def build_episode_detail_page(
             {''.join(listen_buttons)}
           </div>
           {more_listen_html}
-          <p class="cc-note-inline">註：僅於 YouTube 與 YouTube Music 平台收聽提供 CC 字幕。</p>
+          <p class="cc-note-inline">註：{esc(site['cc_note'])}。</p>
           <div class="btn-group btn-group-secondary">
             <a href="{transcript_rel_url}" class="btn btn-secondary">閱讀完整逐字稿</a>
             <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
@@ -977,14 +1048,19 @@ def build_episode_detail_page(
             "@context": "https://schema.org",
             "@type": "PodcastEpisode",
             "name": f"{ep['number']}：{ep['title']}",
-            "episodeNumber": ep["number"],
+            "episodeNumber": episode_number_int(ep),
             "description": ep["summary"],
             "datePublished": ep["date_published"],
-            "timeRequired": ep["duration_iso"],
+            "duration": ep["duration_iso"],
             "url": ep_url,
-            "image": f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg",
+            "image": og_image_for(site, ep)[0],
             "inLanguage": site["language"],
             "keywords": ", ".join(ep["tags"]),
+            "sameAs": [
+                url
+                for key, url in ep.get("links", {}).items()
+                if url and key != "audio_url"
+            ],
             "partOfSeries": {
                 "@type": "PodcastSeries",
                 "name": site["site_name"],
@@ -1015,6 +1091,7 @@ def build_episode_detail_page(
         og_episode=ep,
         extra_keywords=ep["tags"],
         nav_is_child=True,
+        published_time=ep["date_published"],
     )
 
 
@@ -1084,8 +1161,8 @@ def build_episode_transcript_page(
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
         <ol>
-          <li><a href="../index.html">首頁</a></li>
-          <li><a href="../episodes/index.html">單集列表</a></li>
+          <li><a href="../">首頁</a></li>
+          <li><a href="../episodes/">單集列表</a></li>
           <li><a href="{ep_rel_url}">{esc(ep['number'])}：{esc(ep['title'])}</a></li>
           <li aria-current="page">完整逐字稿</li>
         </ol>
@@ -1193,8 +1270,6 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     base_url = site["base_url"].rstrip("/")
     share_url = f"{base_url}/share/{ep['slug']}/"
     canonical_url = f"{base_url}/episodes/{ep['slug']}.html"
-    og_image, og_alt = og_image_for(site, ep)
-    og_height = 1200 if og_image.endswith("og-cover.jpg") else 630
     full_title = f"{ep['number']}：{ep['title']}｜收聽與分享｜{site['site_name']}"
     og_title = f"{ep['number']}：{ep['title']}｜{site['site_name']}"
     description = ep["summary"]
@@ -1203,20 +1278,18 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     keywords = list(dict.fromkeys(site["keywords"] + ep.get("tags", [])))
     tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in ep.get("tags", []))
 
-    platform_order = [
-        ("youtube_music", "在 YouTube Music 收聽"),
-        ("spotify", "在 Spotify 收聽"),
-        ("apple_podcasts", "在 Apple Podcasts 收聽"),
-        ("kkbox", "在 KKBOX 收聽"),
-        ("soundon", "在 SoundOn 聲浪收聽"),
-        ("youtube", "前往 YouTube 頻道"),
-    ]
+    platform_labels = {
+        "youtube_music": "在 YouTube Music 收聽",
+        "soundon": "在 SoundOn 聲浪收聽",
+        "spotify": "在 Spotify 收聽",
+        "apple_podcasts": "在 Apple Podcasts 收聽",
+        "kkbox": "在 KKBOX 收聽",
+        "youtube": "前往 YouTube 頻道",
+    }
     platform_items: list[str] = []
-    for idx, (key, btn_label) in enumerate(platform_order):
-        url = ep.get("links", {}).get(key) or site["links"].get(key, {}).get("url")
-        if url:
-            btn_cls = "btn btn-youtube share-platform-btn" if key == "youtube_music" else "btn btn-secondary share-platform-btn"
-            platform_items.append(f"<li>{external_link(url, btn_label, btn_cls)}</li>")
+    for key, url, btn_label in episode_platform_links(site, ep, platform_labels):
+        btn_cls = "btn btn-youtube share-platform-btn" if key == "youtube_music" else "btn btn-secondary share-platform-btn"
+        platform_items.append(f"<li>{external_link(url, btn_label, btn_cls)}</li>")
 
     discord_url = site["links"].get("discord", {}).get("url")
     if discord_url:
@@ -1258,56 +1331,29 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
         "mainEntity": {
             "@type": "PodcastEpisode",
             "name": f"{ep['number']}：{ep['title']}",
-            "episodeNumber": ep["number"],
+            "episodeNumber": episode_number_int(ep),
             "url": canonical_url,
         },
     }
-    json_ld_script = (
-        f'<script type="application/ld+json">\n{json.dumps(json_ld, ensure_ascii=False, indent=2)}\n  </script>'
+    head_html = render_head(
+        site=site,
+        root_prefix=root_prefix,
+        full_title=full_title,
+        description=description,
+        keywords=keywords,
+        canonical_url=canonical_url,
+        og_title=og_title,
+        og_url=share_url,
+        og_type="article",
+        og_episode=ep,
+        json_ld_list=[json_ld],
+        robots_meta="noindex, follow",
+        published_time=ep["date_published"],
     )
 
     return f"""<!DOCTYPE html>
 <html lang="{esc(site['language'])}">
-<head>
-  <meta charset="UTF-8">
-  {HEAD_VIEWPORT_META}
-  <title>{esc(full_title)}</title>
-  <meta name="description" content="{esc(description)}">
-  <meta name="keywords" content="{esc(', '.join(keywords))}">
-  <meta name="robots" content="noindex, follow">
-  <link rel="canonical" href="{esc(canonical_url)}">
-  <link rel="icon" href="{root_prefix}favicon.ico?v=2" sizes="32x32">
-  <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png?v=2">
-  <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png?v=2">
-
-  <!-- Open Graph / Social SEO -->
-  <meta property="og:type" content="article">
-  <meta property="og:locale" content="zh_TW">
-  <meta property="og:site_name" content="{esc(site['site_name'])}">
-  <meta property="og:title" content="{esc(og_title)}">
-  <meta property="og:description" content="{esc(description)}">
-  <meta property="og:url" content="{esc(share_url)}">
-  <meta property="og:image" content="{esc(og_image)}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="{og_height}">
-  <meta property="og:image:alt" content="{esc(og_alt)}">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{esc(og_title)}">
-  <meta name="twitter:description" content="{esc(description)}">
-  <meta name="twitter:image" content="{esc(og_image)}">
-  <meta name="twitter:image:alt" content="{esc(og_alt)}">
-
-  <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{root_prefix}assets/style.css{asset_version('style.css')}">
-
-  <!-- 結構化資料 (JSON-LD) -->
-  {json_ld_script}
-</head>
+{head_html}
 <body class="share-page">
   <a href="#main-content" class="skip-link">跳到主要內容</a>
 
@@ -1315,7 +1361,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     <div class="share-container share-header-inner">
       <div class="brand-group">
         <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
-        <a href="{root_prefix}index.html" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
+        <a href="{home_href(root_prefix)}" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
       </div>
 
       {A11Y_PANEL_HTML}
@@ -1348,7 +1394,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 
         <section class="share-section" aria-labelledby="share-listen-heading">
           <h2 id="share-listen-heading" class="share-section-title">選擇平台收聽</h2>
-          <p class="cc-note">僅於 <strong>YouTube</strong> 與 <strong>YouTube Music</strong> 平台收聽提供 CC 字幕。</p>
+          <p class="cc-note">{esc(site['cc_note'])}。</p>
           <ul class="share-platform-list">
             {''.join(platform_items)}
           </ul>
@@ -1392,8 +1438,8 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
       <a href="#AZ" id="AZ" accesskey="Z" title="下方功能區塊" class="accesskey">:::</a>
       <nav aria-label="網站精簡導覽">
         <ul class="share-footer-links">
-          <li><a href="{root_prefix}index.html">前往官網首頁</a></li>
-          <li><a href="{root_prefix}episodes/index.html">瀏覽所有單集</a></li>
+          <li><a href="{home_href(root_prefix)}">前往官網首頁</a></li>
+          <li><a href="{root_prefix}episodes/">瀏覽所有單集</a></li>
           <li><a href="{root_prefix}accessibility.html">無障礙宣告</a></li>
         </ul>
       </nav>
@@ -1409,7 +1455,6 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 
 
 def build_about_page(site: dict[str, Any]) -> str:
-    yt = site["links"]["youtube"]
     dc = site["links"]["discord"]
     host_sections = "".join(
         f"""
@@ -1434,7 +1479,7 @@ def build_about_page(site: dict[str, Any]) -> str:
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
         <ol>
-          <li><a href="index.html">首頁</a></li>
+          <li><a href="./">首頁</a></li>
           <li aria-current="page">關於我們</li>
         </ol>
       </nav>
@@ -1462,7 +1507,7 @@ def build_about_page(site: dict[str, Any]) -> str:
             {''.join(external_link(item['url'], '前往 YouTube Music 收聽' if key == 'youtube_music' else item['label'], 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary') for key, item in get_podcast_platforms(site))}
             {external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn btn-secondary')}
           </div>
-          <p class="cc-note-inline">註：僅於 YouTube 與 YouTube Music 平台收聽提供 CC 字幕。</p>
+          <p class="cc-note-inline">註：{esc(site['cc_note'])}。</p>
         </section>
 
         <section class="section" aria-labelledby="about-contact">
@@ -1508,7 +1553,7 @@ def build_accessibility_page(
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
         <ol>
-          <li><a href="index.html">首頁</a></li>
+          <li><a href="./">首頁</a></li>
           <li aria-current="page">網站導覽與無障礙宣告</li>
         </ol>
       </nav>
@@ -1576,9 +1621,9 @@ def build_accessibility_page(
         <section class="section" aria-labelledby="sitemap-heading">
           <h2 id="sitemap-heading">網站架構導覽（Site Map）</h2>
           <ul>
-            <li><a href="index.html">1. 首頁</a></li>
+            <li><a href="./">1. 首頁</a></li>
             <li>
-              <a href="episodes/index.html">2. 單集列表</a>
+              <a href="episodes/">2. 單集列表</a>
               <ul>
                 {ep_links}
               </ul>
@@ -1619,14 +1664,78 @@ def build_accessibility_page(
     )
 
 
+def build_404_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
+    """找不到頁面時顯示的 404 頁。會出現在任意路徑，所以連結與資源一律用根目錄絕對路徑。"""
+    latest = episodes[0] if episodes else None
+    latest_item = (
+        f'<li><a href="/episodes/{esc(latest["slug"])}.html">收聽最新一集：{esc(latest["number"])}：{esc(latest["title"])}</a></li>'
+        if latest
+        else ""
+    )
+    email = site.get("email", "")
+    report_html = (
+        f'<p>如果你是從本站的連結來到這裡，歡迎寄信到 <a href="mailto:{esc(email)}">{esc(email)}</a> 告訴我們，我們會盡快修正。</p>'
+        if email
+        else ""
+    )
+    main_html = f"""
+      <div class="reading-container">
+        <h1>找不到這個頁面</h1>
+        <p class="hero-lead">你要找的頁面不存在，可能是網址輸入錯誤，或頁面已經搬移。</p>
+        <p>可以從下面幾個地方繼續：</p>
+        <ul>
+          <li><a href="/">回到首頁</a></li>
+          <li><a href="/episodes/">瀏覽所有單集與逐字稿</a></li>
+          {latest_item}
+          <li><a href="/accessibility.html">查看網站導覽</a></li>
+        </ul>
+        {report_html}
+      </div>
+    """
+    return render_base_html(
+        site=site,
+        page_title="找不到頁面",
+        description=f"《{site['site_name']}》找不到這個頁面，請從首頁或單集列表繼續瀏覽。",
+        canonical_path="/404.html",
+        current_nav="",
+        root_prefix="/",
+        main_html=main_html,
+        json_ld_list=[],
+        robots_meta="noindex, follow",
+    )
+
+
+def build_web_manifest(site: dict[str, Any]) -> str:
+    manifest = {
+        "name": f"{site['site_name']} Podcast",
+        "short_name": site["site_name"],
+        "description": site["tagline"],
+        "lang": site["language"],
+        "start_url": "/",
+        "scope": "/",
+        "display": "browser",
+        "background_color": "#faf8f2",
+        "theme_color": "#111d3b",
+        "icons": [
+            {"src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"},
+        ],
+    }
+    return json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+
+
 def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
     base = site["base_url"].rstrip("/")
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # 以最新一集的發布日當作列表類頁面的更新日，避免每次部署都改動 lastmod
+    latest = max(
+        (ep["date_published"] for ep in episodes),
+        default=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+    )
     urls = [
-        (f"{base}/", today, "1.0"),
-        (f"{base}/episodes/", today, "0.9"),
-        (f"{base}/about.html", today, "0.7"),
-        (f"{base}/accessibility.html", today, "0.5"),
+        (f"{base}/", latest, "1.0"),
+        (f"{base}/episodes/", latest, "0.9"),
+        (f"{base}/about.html", latest, "0.7"),
+        (f"{base}/accessibility.html", latest, "0.5"),
     ]
     for ep in episodes:
         urls.append(
@@ -1767,7 +1876,12 @@ def build_site(out_dir: Path) -> None:
         build_accessibility_page(site, episodes), encoding="utf-8"
     )
 
+    (out_dir / "404.html").write_text(build_404_page(site, episodes), encoding="utf-8")
+
     # SEO 與 GitHub Pages 必要檔案
+    (out_dir / "site.webmanifest").write_text(
+        build_web_manifest(site), encoding="utf-8"
+    )
     (out_dir / "sitemap.xml").write_text(
         build_sitemap_xml(site, episodes), encoding="utf-8"
     )

@@ -10,6 +10,7 @@
     { "label": "商業合作", "email": "sw@asdtw.org" }
   ],
   "language": "zh-Hant-TW",
+  "cc_note": "僅於 YouTube 與 YouTube Music 平台收聽提供 CC 字幕",
   "powered_by": {
     "label": "Powered by",
     "name": "福爾摩沙自閉大公社",
@@ -79,8 +80,8 @@
     },
     "rss": {
       "label": "Podcast RSS Feed",
-      "url": "",
-      "description": "上架 Hosting 後填入 RSS 網址"
+      "url": "https://feeds.soundon.fm/podcasts/d6f9a61f-d20c-44a0-9a65-38d9400efb67.xml",
+      "description": "用任何 Podcast App 訂閱本節目的 RSS Feed"
     }
   },
   "manifesto": [

@@ -23,12 +23,16 @@ sw.asdtw.org/
 │       ├── style.css             # 高對比、支援深淺色與字級縮放的樣式表
 │       ├── main.js               # 漸進增強腳本（主題、字級、逐字稿即時搜尋）
 │       ├── cover-800.jpg         # 800×800 網頁展示封面
+│       ├── cover-400/800.webp、cover-400.jpg、asdtw-logo-440.webp、icon-192/512.png
+│       │                         # 由 scripts/make_images.py 從母檔產生的多尺寸圖片（母檔更新時在本機重跑並提交）
 │       ├── og-cover.jpg          # 1200×1200 方形封面（JSON-LD 用；找不到 og/ 圖時的分享備援）
 │       ├── og/                   # 1200×630 社群分享預覽圖（site.jpg 全站、<slug>.jpg 單集），部署時由 make_og.py 自動產生，不進 git
 │       ├── favicon.png           # 64×64 瀏覽器圖示
 │       └── apple-touch-icon.png  # 180×180 行動裝置主畫面圖示
 ├── scripts/
-│   └── build.py                  # Python 3 靜態產生器（產出所有 HTML、sitemap.xml、robots.txt）
+│   ├── build.py                  # Python 3 靜態產生器（產出所有 HTML、404.html、sitemap.xml、robots.txt、site.webmanifest）
+│   ├── make_og.py                # 產生 1200×630 社群分享圖（部署時自動執行）
+│   └── make_images.py            # 產生封面／標誌的 WebP 與多尺寸版本（需 Pillow，本機手動執行）
 ├── .github/
 │   └── workflows/
 │       └── deploy.yml            # GitHub Actions 自動建置並部署至 GitHub Pages
