@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import argparse
+import functools
+import hashlib
 import html
 import json
 import re
@@ -217,6 +219,30 @@ def external_link(url: str, label: str, css_class: str = "", attrs: str = "") ->
     )
 
 
+@functools.lru_cache(maxsize=None)
+def asset_version(name: str) -> str:
+    """以檔案內容雜湊當版本號，內容一變網址就變，避免瀏覽器沿用快取中的舊 CSS／JS。"""
+    path = STATIC_DIR / "assets" / name
+    if not path.exists():
+        return ""
+    return "?v=" + hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def cover_picture(
+    root_prefix: str, *, css_class: str, sizes: str, width: int, height: int
+) -> str:
+    """節目封面：依顯示寬度挑 400／800 尺寸，支援 WebP 的瀏覽器優先用 WebP。"""
+    a = f"{root_prefix}assets/"
+    return (
+        "<picture>"
+        f'<source type="image/webp" srcset="{a}cover-400.webp 400w, {a}cover-800.webp 800w" sizes="{sizes}">'
+        f'<img src="{a}cover-800.jpg" srcset="{a}cover-400.jpg 400w, {a}cover-800.jpg 800w" sizes="{sizes}" '
+        f'alt="{esc(COVER_ALT)}" width="{width}" height="{height}" fetchpriority="high" decoding="async" '
+        f'class="{css_class}">'
+        "</picture>"
+    )
+
+
 def youtube_time_url(ep: dict[str, Any], seconds: float) -> str:
     """回傳該集 YouTube 影片從指定秒數開始播放的網址；沒有 YouTube 單集連結時回傳空字串。"""
     url = (ep.get("links") or {}).get("youtube") or ""
@@ -394,9 +420,16 @@ def render_base_html(
         pb_alt = powered_by.get("alt") or pb_name
         pb_logo = powered_by.get("logo")
         if pb_logo:
+            pb_webp = powered_by.get("logo_webp")
+            pb_source = (
+                f'<source type="image/webp" srcset="{root_prefix}{esc(pb_webp)}">'
+                if pb_webp
+                else ""
+            )
             pb_inner = (
+                f"<picture>{pb_source}"
                 f'<img src="{root_prefix}{esc(pb_logo)}" alt="{esc(pb_alt)}" '
-                f'width="220" height="55" loading="lazy">'
+                f'width="220" height="55" loading="lazy" decoding="async"></picture>'
             )
         else:
             pb_inner = f"<span>{esc(pb_name)}</span>"
@@ -447,7 +480,7 @@ def render_base_html(
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{root_prefix}assets/style.css">
+  <link rel="stylesheet" href="{root_prefix}assets/style.css{asset_version('style.css')}">
 
   <!-- 結構化資料 (JSON-LD) -->
   {json_ld_scripts}
@@ -515,7 +548,7 @@ def render_base_html(
   </footer>
 
   <a href="#main-content" class="back-to-top" data-back-to-top hidden><span aria-hidden="true">↑</span> 回到頂端</a>
-  <script src="{root_prefix}assets/main.js" defer></script>
+  <script src="{root_prefix}assets/main.js{asset_version('main.js')}" defer></script>
 </body>
 </html>
 """
@@ -642,7 +675,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             </div>
           </div>
           <figure class="hero-cover-wrap">
-            <img src="assets/cover-800.jpg" alt="{esc(COVER_ALT)}" width="800" height="800" fetchpriority="high" decoding="async" class="hero-cover">
+            {cover_picture("", css_class="hero-cover", sizes="(max-width: 47.99rem) 14rem, 20.5rem", width=800, height=800)}
             <figcaption class="hero-cover-caption">
               <span>PODCAST</span>
               <span>馬尾 × 賴奕帆</span>
@@ -1270,7 +1303,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{root_prefix}assets/style.css">
+  <link rel="stylesheet" href="{root_prefix}assets/style.css{asset_version('style.css')}">
 
   <!-- 結構化資料 (JSON-LD) -->
   {json_ld_script}
@@ -1298,7 +1331,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
       <article aria-labelledby="share-episode-title">
         <section class="share-hero-card">
           <div class="share-hero-top">
-            <img src="{root_prefix}assets/cover-800.jpg" alt="{esc(COVER_ALT)}" width="160" height="160" fetchpriority="high" decoding="async" class="share-cover">
+            {cover_picture(root_prefix, css_class="share-cover", sizes="9rem", width=160, height=160)}
             <div class="share-hero-meta">
               <div class="meta-row">
                 <span class="ep-badge">{esc(ep['number'])}</span>
@@ -1369,7 +1402,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
   </footer>
 
   <a href="#main-content" class="back-to-top" data-back-to-top hidden><span aria-hidden="true">↑</span> 回到頂端</a>
-  <script src="{root_prefix}assets/main.js" defer></script>
+  <script src="{root_prefix}assets/main.js{asset_version('main.js')}" defer></script>
 </body>
 </html>
 """

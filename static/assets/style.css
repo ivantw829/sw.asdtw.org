@@ -356,7 +356,7 @@ html:not(.js) .a11y-panel {
   padding: 0.35rem 0.65rem;
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
   background-color: var(--surface-alt);
   border: 1.5px solid var(--border-strong);
@@ -417,6 +417,10 @@ main {
   border-radius: var(--radius-md);
   padding: 0.65rem;
   box-shadow: 10px 10px 0 var(--gold);
+}
+
+picture {
+  display: block;
 }
 
 .hero-cover {
@@ -637,7 +641,7 @@ main {
   align-items: center;
   min-height: 44px;
   font-size: 0.925rem;
-  font-weight: 600;
+  font-weight: 500;
   padding: 0.2rem 0;
 }
 
@@ -1069,7 +1073,7 @@ kbd {
   padding: 0.35rem 0.85rem;
   font-family: var(--font-sans);
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
   background-color: var(--surface);
   border: 1.5px solid var(--border-strong);
@@ -1146,6 +1150,10 @@ kbd {
   object-fit: cover;
   border-radius: var(--radius-md);
   border: 2px solid var(--ink);
+  flex-shrink: 0;
+}
+
+.share-hero-top picture {
   flex-shrink: 0;
 }
 
@@ -1264,7 +1272,7 @@ kbd {
 .share-status {
   min-height: 1.4rem;
   margin-bottom: 1rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .share-social-grid {
