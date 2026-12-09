@@ -33,10 +33,18 @@
   --radius-md: 8px;
   --max-width: 68rem;
   --reading-width: 44rem;
+
+  /* 版面左右留白：與瀏海／圓角螢幕的安全區取較大值，供負 margin 的橫向捲動列共用 */
+  --gutter-left: max(1.25rem, env(safe-area-inset-left));
+  --gutter-right: max(1.25rem, env(safe-area-inset-right));
+
+  /* 讓表單控制項、捲軸等原生元件跟著網站主題，而不是跟著系統 */
+  color-scheme: light;
 }
 
 [data-theme="dark"] {
   /* 深色模式（深海軍藍底 × 暖芥末黃強調色，對比度 > 9:1） */
+  color-scheme: dark;
   --bg: #0e1526;
   --surface: #162038;
   --surface-alt: #1e2b4a;
@@ -55,6 +63,31 @@
   --focus: #f5bc38;
   --highlight-bg: #5c4600;
   --highlight-ink: #ffffff;
+}
+
+/* 未執行 JavaScript 時的後備：直接依系統偏好套用深色（色票需與上方 [data-theme="dark"] 保持一致） */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #0e1526;
+    --surface: #162038;
+    --surface-alt: #1e2b4a;
+    --ink: #f7f4eb;
+    --ink-muted: #c4cbe0;
+    --accent: #f5bc38;
+    --accent-hover: #ffd166;
+    --accent-ink: #0e1526;
+    --accent-soft: #253457;
+    --yt-accent: #dc2626;
+    --yt-accent-hover: #b91c1c;
+    --yt-accent-ink: #ffffff;
+    --gold: #f5bc38;
+    --border: #2c3b5e;
+    --border-strong: #8e9bb8;
+    --focus: #f5bc38;
+    --highlight-bg: #5c4600;
+    --highlight-ink: #ffffff;
+  }
 }
 
 /* 基礎重設與文字排版 (WCAG 1.4.4, 1.4.12) */
@@ -201,7 +234,7 @@ p {
   width: 100%;
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 0 max(1.25rem, env(safe-area-inset-right)) 0 max(1.25rem, env(safe-area-inset-left));
+  padding: 0 var(--gutter-right) 0 var(--gutter-left);
 }
 
 .reading-container {
@@ -284,7 +317,7 @@ p {
   }
 }
 
-.main-nav a[aria-current="page"] {
+.main-nav a[aria-current] {
   color: var(--accent);
   font-weight: 700;
   border-bottom-color: var(--accent);
@@ -296,6 +329,18 @@ p {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
+}
+
+.a11y-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* 字級與主題切換需要 JavaScript；未執行時不顯示沒有作用的按鈕 */
+html:not(.js) .a11y-panel {
+  display: none;
 }
 
 .tool-btn {
@@ -932,7 +977,7 @@ kbd {
 }
 
 .filter-btn {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.35rem 0.85rem;
   font-family: var(--font-sans);
   font-size: 0.9rem;
@@ -956,6 +1001,7 @@ kbd {
    ========================================================================== */
 .share-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -964,7 +1010,7 @@ kbd {
   width: 100%;
   max-width: 36rem;
   margin: 0 auto;
-  padding: 0 1.25rem;
+  padding: 0 var(--gutter-right) 0 var(--gutter-left);
 }
 
 .share-header {
@@ -1360,6 +1406,11 @@ kbd {
     max-height: calc(100vh - 3rem);
     overflow-y: auto;
   }
+
+  /* 側欄會捲動並裁切內容，焦點框改畫在元件內側才不會被切掉 */
+  .episode-sidebar :focus-visible {
+    outline-offset: -3px;
+  }
 }
 
 /* ==========================================================================
@@ -1447,9 +1498,9 @@ kbd {
   }
 
   .main-nav {
-    flex: 0 0 calc(100% + 2.5rem);
+    flex: 0 0 calc(100% + var(--gutter-left) + var(--gutter-right));
     min-width: 0;
-    margin: 0 -1.25rem;
+    margin: 0 calc(-1 * var(--gutter-right)) 0 calc(-1 * var(--gutter-left));
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
@@ -1462,7 +1513,12 @@ kbd {
   .main-nav ul {
     flex-wrap: nowrap;
     gap: 0;
-    padding: 0 0.75rem;
+    padding: 0 calc(var(--gutter-right) - 0.5rem) 0 calc(var(--gutter-left) - 0.5rem);
+  }
+
+  /* 橫向捲動列會裁切內容，焦點框改畫在連結內側才不會被切掉 */
+  .main-nav a:focus-visible {
+    outline-offset: -3px;
   }
 
   .main-nav a {
@@ -1546,8 +1602,9 @@ kbd {
   .filter-bar {
     flex-wrap: nowrap;
     overflow-x: auto;
-    margin: 0 -1.25rem 1rem;
-    padding: 0.15rem 1.25rem 0.35rem;
+    margin: 0 calc(-1 * var(--gutter-right)) 1rem calc(-1 * var(--gutter-left));
+    /* 上下留 0.5rem，讓 3px 焦點框（含 3px 間距）不被捲動容器裁掉 */
+    padding: 0.5rem var(--gutter-right) 0.5rem var(--gutter-left);
     scrollbar-width: thin;
   }
 
@@ -1669,5 +1726,37 @@ details[open] > .toc-summary::after,
 
   .a11y-summary > span[aria-hidden="true"] {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   Windows 高對比（強制色彩）模式：背景色會被系統移除，
+   「已按下」與搜尋標示改用系統色呈現，避免只剩文字看不出狀態
+   ========================================================================== */
+@media (forced-colors: active) {
+  .tool-btn[aria-pressed="true"],
+  .filter-btn[aria-pressed="true"],
+  .a11y-panel[open] > .a11y-summary {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+
+  mark {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .main-nav a[aria-current] {
+    border-bottom-color: Highlight;
+  }
+
+  .btn,
+  .card,
+  .card-featured,
+  .transcript-block {
+    border-color: CanvasText;
   }
 }

@@ -88,6 +88,17 @@ def parse_srt(srt_path: Path) -> list[dict[str, Any]]:
     return cues
 
 
+SENTENCE_END_MARKS = ("？", "！", "?", "!", "…", "：", "；", "、")
+
+
+def episode_number_int(ep: dict[str, Any]) -> int:
+    """從單集編號（如 EP10）或 slug 取出整數集數，供排序與結構化資料使用。"""
+    match = re.search(r"\d+", str(ep.get("number") or "")) or re.search(
+        r"\d+", str(ep.get("slug") or "")
+    )
+    return int(match.group()) if match else 0
+
+
 def group_cues_into_paragraphs(cues: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     將零碎的單句 SRT 合併為易於閱讀的段落，同時保留段落起始時間。
@@ -101,8 +112,15 @@ def group_cues_into_paragraphs(cues: list[dict[str, Any]]) -> list[dict[str, Any
     def flush() -> None:
         nonlocal current_texts, current_start
         if current_texts and current_start is not None:
-            joined = "，".join(t.rstrip("，,。.") for t in current_texts)
-            if not joined.endswith(("？", "！", "。", "?", "!")):
+            # 逐句串接：前一句已用問號、驚嘆號等收尾時，不再補逗號（避免「？，」）
+            parts = [t.rstrip("，,。. ") for t in current_texts]
+            parts = [p for p in parts if p]
+            joined = ""
+            for i, part in enumerate(parts):
+                joined += part
+                if i < len(parts) - 1 and not part.endswith(SENTENCE_END_MARKS):
+                    joined += "，"
+            if not joined.endswith(("？", "！", "。", "?", "!", "…")):
                 joined += "。"
             paragraphs.append(
                 {
@@ -188,10 +206,12 @@ def get_podcast_platforms(site: dict[str, Any]) -> list[tuple[str, dict[str, Any
     return result
 
 
-def external_link(url: str, label: str, css_class: str = "") -> str:
+def external_link(url: str, label: str, css_class: str = "", attrs: str = "") -> str:
+    """外部連結：另開新視窗並以文字告知（attrs 可附加如 aria-describedby 等屬性）。"""
     cls = f' class="{css_class}"' if css_class else ""
+    extra = f" {attrs}" if attrs else ""
     return (
-        f'<a href="{esc(url)}"{cls} target="_blank" rel="noopener noreferrer">'
+        f'<a href="{esc(url)}"{cls}{extra} target="_blank" rel="noopener noreferrer">'
         f'{esc(label)}<span aria-hidden="true"> ↗</span>'
         f'<span class="sr-only">（另開新視窗）</span></a>'
     )
@@ -215,16 +235,33 @@ HEAD_VIEWPORT_META = """<meta name="viewport" content="width=device-width, initi
   <meta name="theme-color" content="#faf8f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0e1526" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <meta name="format-detection" content="telephone=no">"""
+  <meta name="format-detection" content="telephone=no">
+  <script>
+    /* 在首次繪製前套用已儲存的主題與字級，避免深色模式先閃一下淺色 */
+    (function () {
+      var d = document.documentElement;
+      d.classList.add("js");
+      try {
+        var t = localStorage.getItem("sw-theme");
+        if (t !== "dark" && t !== "light") {
+          t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        d.setAttribute("data-theme", t);
+        var s = localStorage.getItem("sw-font-scale");
+        if (s === "1.15" || s === "1.3") d.style.setProperty("--base-font-scale", s);
+      } catch (e) {}
+    })();
+  </script>"""
 
 # 字級與深淺主題工具列：手機收合為「顯示設定」按鈕，桌機（有 JS 時）直接展開
 A11Y_PANEL_HTML = """<details class="a11y-panel">
         <summary class="tool-btn a11y-summary"><span aria-hidden="true">Aa</span> 顯示設定</summary>
         <div class="a11y-toolbar" role="region" aria-label="閱讀顯示設定">
-          <span class="sr-only">字體大小設定</span>
-          <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
-          <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
-          <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
+          <div class="a11y-group" role="group" aria-label="字體大小設定">
+            <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
+            <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
+            <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
+          </div>
           <button type="button" class="tool-btn" id="theme-toggle" aria-pressed="false">深色模式</button>
         </div>
       </details>"""
@@ -262,6 +299,7 @@ def render_base_html(
     extra_keywords: list[str] | None = None,
     robots_meta: str | None = None,
     og_episode: dict[str, Any] | None = None,
+    nav_is_child: bool = False,
 ) -> str:
     full_title = (
         f"{page_title}｜{site['site_name']}"
@@ -291,7 +329,9 @@ def render_base_html(
     ]
     nav_links = []
     for key, href, label in nav_items:
-        current_attr = ' aria-current="page"' if key == current_nav else ""
+        # 子頁（單集、逐字稿）不是導覽項目本身那一頁，用 "true" 表示所在區段
+        current_value = "true" if nav_is_child else "page"
+        current_attr = f' aria-current="{current_value}"' if key == current_nav else ""
         nav_links.append(f'<li><a href="{href}"{current_attr}>{label}</a></li>')
     nav_html = "\n          ".join(nav_links)
 
@@ -466,7 +506,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             <span>片長 {esc(latest['duration'])}</span>
             <span>主持：{esc('、'.join(latest['hosts']))}</span>
           </div>
-          <h3><a href="episodes/{esc(latest['slug'])}.html">{esc(latest['number'])}：{esc(latest['title'])}</a></h3>
+          <h3 id="ep-title-{esc(latest['slug'])}"><a href="episodes/{esc(latest['slug'])}.html">{esc(latest['number'])}：{esc(latest['title'])}</a></h3>
           <p>{esc(latest['summary'])}</p>
           <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
           <details class="chapter-preview">
@@ -476,10 +516,10 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             </ul>
           </details>
           <div class="btn-group">
-            {external_link(latest['links'].get('youtube_music') or ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
-            <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
-            <a href="transcripts/{esc(latest['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
-            <a href="share/{esc(latest['slug'])}/" class="btn btn-secondary">分享本集</a>
+            {external_link(latest['links'].get('youtube_music') or ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube', f'aria-describedby="ep-title-{esc(latest["slug"])}"')}
+            <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀本集重點與章節</a>
+            <a href="transcripts/{esc(latest['slug'])}.html" class="btn btn-secondary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀完整逐字稿</a>
+            <a href="share/{esc(latest['slug'])}/" class="btn btn-secondary" aria-describedby="ep-title-{esc(latest['slug'])}">分享本集</a>
           </div>
         </article>
       </section>
@@ -672,16 +712,16 @@ def build_episodes_index_page(
             <span>片長 {esc(ep['duration'])}</span>
             <span>主持：{esc('、'.join(ep['hosts']))}</span>
           </div>
-          <h2><a href="{esc(ep['slug'])}.html">{esc(ep['number'])}：{esc(ep['title'])}</a></h2>
+          <h2 id="ep-title-{esc(ep['slug'])}"><a href="{esc(ep['slug'])}.html">{esc(ep['number'])}：{esc(ep['title'])}</a></h2>
           <p>{esc(ep['summary'])}</p>
           <ul class="tag-list" aria-label="單集主題標籤">
             {''.join(f'<li class="tag">{esc(t)}</li>' for t in ep['tags'])}
           </ul>
           <div class="btn-group">
-            {external_link(ep.get('links', {}).get('youtube_music') or site['links']['youtube_music']['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
-            <a href="{esc(ep['slug'])}.html" class="btn btn-primary">閱讀本集重點與章節</a>
-            <a href="../transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary">閱讀完整逐字稿</a>
-            <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
+            {external_link(ep.get('links', {}).get('youtube_music') or site['links']['youtube_music']['url'], '前往 YouTube Music 收聽', 'btn btn-youtube', f'aria-describedby="ep-title-{esc(ep["slug"])}"')}
+            <a href="{esc(ep['slug'])}.html" class="btn btn-primary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀本集重點與章節</a>
+            <a href="../transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀完整逐字稿</a>
+            <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary" aria-describedby="ep-title-{esc(ep['slug'])}">分享本集</a>
           </div>
         </article>"""
         for ep in episodes
@@ -894,6 +934,7 @@ def build_episode_detail_page(
         og_type="article",
         og_episode=ep,
         extra_keywords=ep["tags"],
+        nav_is_child=True,
     )
 
 
@@ -930,6 +971,9 @@ def build_episode_transcript_page(
         )
 
     ep_rel_url = f"../episodes/{esc(ep['slug'])}.html"
+    search_placeholder = (
+        "例如：" + "、".join(ep["tags"][:3]) if ep.get("tags") else "輸入關鍵字"
+    )
     main_html = f"""
       <nav class="breadcrumb" aria-label="目前位置">
         <ol>
@@ -975,7 +1019,7 @@ def build_episode_transcript_page(
             <div class="transcript-controls" role="search" aria-label="逐字稿搜尋與顯示控制">
               <div class="search-field">
                 <label for="transcript-search">搜尋本集逐字稿關鍵字</label>
-                <input type="search" id="transcript-search" placeholder="例如：覺醒浪潮、泛性戀、特殊選才、A 到 B" autocomplete="off">
+                <input type="search" id="transcript-search" placeholder="{esc(search_placeholder)}" autocomplete="off">
               </div>
               <button type="button" id="toggle-timestamps" class="tool-btn" aria-pressed="false">隱藏時間軸</button>
               <p id="transcript-search-status" class="search-status" aria-live="polite"></p>
@@ -1029,6 +1073,7 @@ def build_episode_transcript_page(
         og_type="article",
         og_episode=ep,
         extra_keywords=ep["tags"],
+        nav_is_child=True,
         robots_meta="noai, noimageai",
     )
 
@@ -1566,7 +1611,10 @@ def build_site(out_dir: Path) -> None:
             episode_transcripts[ep["slug"]] = chapter_groups
 
     # 依發布日期由新到舊排序
-    episodes.sort(key=lambda e: (e["date_published"], e["slug"]), reverse=True)
+    # 同一天發布時以整數集數決定先後（字串排序會把 ep10 排在 ep2 前面）
+    episodes.sort(
+        key=lambda e: (e["date_published"], episode_number_int(e)), reverse=True
+    )
 
     if out_dir.exists():
         shutil.rmtree(out_dir)

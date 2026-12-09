@@ -8,6 +8,23 @@
   const root = document.documentElement;
   root.classList.add("js");
 
+  // 部分瀏覽器的隱私模式會讓 localStorage 丟出例外；包起來避免整支腳本中斷
+  function storageGet(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function storageSet(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (err) {
+      /* 無法儲存時仍套用本次設定，只是下次造訪不會記住 */
+    }
+  }
+
   /* ------------------------------------------------------------------
    * 0. 手機版收合面板與回到頂端
    *    - 顯示設定：桌機（≥ 48rem）直接展開，手機收合；點面板外或按 Esc 收起
@@ -90,32 +107,32 @@
    * 1. 深淺主題切換（尊重系統 prefers-color-scheme）
    * ------------------------------------------------------------------ */
   const themeBtn = document.getElementById("theme-toggle");
-  const savedTheme = localStorage.getItem("sw-theme");
+  const savedTheme = storageGet("sw-theme");
   const systemPrefersDark =
     window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
 
+  // 按鈕文字固定為「深色模式」，開關狀態只用 aria-pressed 表達，
+  // 避免螢幕閱讀器讀出「淺色模式，已按下」這種互相矛盾的狀態
   function applyTheme(theme) {
-    if (theme === "dark") {
-      root.setAttribute("data-theme", "dark");
-      if (themeBtn) {
-        themeBtn.setAttribute("aria-pressed", "true");
-        themeBtn.textContent = "淺色模式";
-      }
-    } else {
-      root.removeAttribute("data-theme");
-      if (themeBtn) {
-        themeBtn.setAttribute("aria-pressed", "false");
-        themeBtn.textContent = "深色模式";
-      }
+    const dark = theme === "dark";
+    root.setAttribute("data-theme", dark ? "dark" : "light");
+    if (themeBtn) {
+      themeBtn.setAttribute("aria-pressed", dark ? "true" : "false");
     }
   }
 
-  applyTheme(savedTheme || (systemPrefersDark ? "dark" : "light"));
+  applyTheme(
+    savedTheme === "dark" || savedTheme === "light"
+      ? savedTheme
+      : systemPrefersDark
+        ? "dark"
+        : "light"
+  );
 
   if (themeBtn) {
     themeBtn.addEventListener("click", function () {
       const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      localStorage.setItem("sw-theme", next);
+      storageSet("sw-theme", next);
       applyTheme(next);
     });
   }
@@ -124,7 +141,7 @@
    * 2. 字級調整（標準 / 偏大 / 特大）
    * ------------------------------------------------------------------ */
   const scaleButtons = document.querySelectorAll("[data-font-scale]");
-  const savedScale = localStorage.getItem("sw-font-scale") || "1";
+  const savedScale = storageGet("sw-font-scale") || "1";
 
   function applyFontScale(scale) {
     root.style.setProperty("--base-font-scale", scale);
@@ -138,7 +155,7 @@
   scaleButtons.forEach(function (btn) {
     btn.addEventListener("click", function () {
       const scale = btn.getAttribute("data-font-scale");
-      localStorage.setItem("sw-font-scale", scale);
+      storageSet("sw-font-scale", scale);
       applyFontScale(scale);
     });
   });
