@@ -1,19 +1,12 @@
 # 《不是社工的社工》Podcast 官方網站
 
-> **這裡全是論述，沒有感情。**
+[網站](https://sw.asdtw.org/) ・ [SoundOn 聲浪](https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67) ・ [Spotify](https://open.spotify.com/show/2hmCsmkuCeb4Tv3nypqdVI) ・ [KKBOX](https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj) ・ [YouTube Music](https://music.youtube.com/playlist?list=PLMJuRWEq_T2E) ・ [YouTube 頻道](https://www.youtube.com/@nonsocialworker) ・ [Discord 社群](https://discord.gg/YJqMPd3Aep)
 
-本專案為 Podcast 節目 **《不是社工的社工》**（[sw.asdtw.org](https://sw.asdtw.org)）的官方靜態網站原始碼，由同名 YouTube 頻道的**馬尾**與倡議者**[賴奕帆](https://me.asdtw.org)**共同主持。
+這個 repo 是 Podcast 節目《不是社工的社工》官方靜態網站的原始碼，節目由同名 YouTube 頻道的馬尾與倡議者[賴奕帆](https://me.asdtw.org)共同主持。
+
+> 這裡全是論述，沒有感情。
 
 同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。請用我們說了什麼來認識我們，而不是學經歷或智商。
-
-- ▶ **SoundOn 聲浪**：[前往收聽](https://player.soundon.fm/p/d6f9a61f-d20c-44a0-9a65-38d9400efb67)
-- ▶ **Spotify**：[前往收聽](https://open.spotify.com/show/2hmCsmkuCeb4Tv3nypqdVI)
-- ▶ **KKBOX**：[前往收聽](https://podcast.kkbox.com/tw/channel/5YDGGVOabD2upaKIBj)
-- ▶ **YouTube Music**：[前往收聽](https://music.youtube.com/playlist?list=PLMJuRWEq_T2E)
-- ▶ **YouTube 頻道**：[不是社工的社工](https://www.youtube.com/@nonsocialworker)
-- ▶ **Discord 社群**：[加入群組一起聊天](https://discord.gg/YJqMPd3Aep)
-
----
 
 ## 網站特色
 
@@ -27,8 +20,6 @@
   - 內建「跳到主要內容」連結、台灣無障礙標準導盲磚快速鍵 `:::`（`U` / `C` / `Z`）與專屬《網站導覽與無障礙宣告》頁。
   - 淺色／深色雙高對比主題、三段字級縮放、完整鍵盤操作與清晰 `:focus-visible` 焦點外框。
   - 漸進增強設計，關閉 JavaScript 仍可正常閱讀全站與逐字稿。
-
----
 
 ## 快速開始（本機建置與預覽）
 
@@ -44,9 +35,7 @@ python3 -m http.server 8000 --directory _site
 
 接著在瀏覽器開啟 `http://localhost:8000` 即可預覽。
 
----
-
-## 目錄結構
+## 專案結構
 
 ```text
 .
@@ -61,15 +50,11 @@ python3 -m http.server 8000 --directory _site
 └── WORKFLOW.md                  # 完整部署、新單集上架 SOP、SEO 與無障礙檢測手冊
 ```
 
----
-
 ## 完整工作流程
 
 關於首次部署到 GitHub Pages、自訂網域 `sw.asdtw.org` 設定、每次上架新單集與 `.srt` 逐字稿的 SOP，以及 SEO／無障礙 2.1 AA 檢測步驟，請參閱 [WORKFLOW.md](./WORKFLOW.md)。
 
----
-
-## 授權條款（License）
+## 授權
 
 © 2026 不是社工的社工 Podcast. 保留所有權利（All Rights Reserved）。
 
