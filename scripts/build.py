@@ -725,7 +725,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             <h1 id="hero-title">{esc(site['site_name'])}</h1>
             <p class="hero-tagline">{esc(site['tagline'])}</p>
             <p class="hero-lead">
-              由同名 YouTube 頻道的<strong>馬尾</strong>，與 18 歲的倡議者<strong>賴奕帆</strong>共同主持。
+              由同名 YouTube 頻道的<strong>馬尾</strong>，與倡議者<strong>賴奕帆</strong>共同主持。
               同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
             </p>
             <div class="btn-group">
