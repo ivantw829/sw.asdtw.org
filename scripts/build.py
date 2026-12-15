@@ -244,7 +244,7 @@ def external_link(url: str, label: str, css_class: str = "", attrs: str = "") ->
 
 
 # 新單集上架後，各平台同步可能延遲；這段時間內提示聽眾改到 SoundOn 收聽
-RELEASE_NOTICE_HOURS = 12
+RELEASE_NOTICE_HOURS = 2
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
 
