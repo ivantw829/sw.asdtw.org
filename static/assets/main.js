@@ -434,4 +434,14 @@
         });
     });
   }
+
+  /* ------------------------------------------------------------------
+   * 6. 新單集上架延遲提示
+   *    頁面預設隱藏，上架後 12 小時內（data-release-until 之前）才顯示；
+   *    網站是靜態的，不會在時間到時重新建置，所以由瀏覽器依當下時間判斷。
+   * ------------------------------------------------------------------ */
+  document.querySelectorAll(".release-notice[data-release-until]").forEach(function (el) {
+    const until = Date.parse(el.getAttribute("data-release-until"));
+    if (!isNaN(until) && Date.now() < until) el.hidden = false;
+  });
 })();

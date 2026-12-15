@@ -1366,6 +1366,21 @@ kbd {
   color: var(--ink);
 }
 
+/* 新單集上架延遲提示（main.js 依上架時間顯示） */
+.release-notice {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  background-color: var(--accent-soft);
+  border-left: 4px solid var(--gold);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 0.94rem;
+  color: var(--ink);
+}
+
+.release-notice[hidden] {
+  display: none;
+}
+
 .cc-note-inline {
   margin: 0.75rem 0 0;
   font-size: 0.9rem;

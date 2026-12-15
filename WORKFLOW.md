@@ -86,6 +86,7 @@ content/episodes/ep1/transcript.srt
 - `number`：`EP1`
 - `title`：單集標題（建議包含聽眾會搜尋的核心關鍵字）
 - `date_published`：`YYYY-MM-DD`
+- `published_at`：實際上架時間，含時區，例如 `2026-12-15T16:00:00+08:00`。上架後 12 小時內，首頁、單集頁與分享頁會顯示「各平台推送上架時間可能有延遲，請至 SoundOn 聲浪收聽」的提示，時間到自動隱藏（由瀏覽器依當下時間判斷，不需重新部署）。沒填時以發布日 00:00 起算
 - `duration` 與 `duration_iso`（例如 `42:15` 與 `PT42M15S`，供 Google `PodcastEpisode` 結構化資料使用）
 - `tags`：3～8 個議題關鍵字標籤
 - `summary`：120～160 字摘要（同時作為 SEO `meta description`）

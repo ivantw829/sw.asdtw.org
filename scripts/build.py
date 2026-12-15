@@ -14,7 +14,7 @@ import html
 import json
 import re
 import shutil
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -240,6 +240,33 @@ def external_link(url: str, label: str, css_class: str = "", attrs: str = "") ->
         f'<a href="{esc(url)}"{cls}{extra} target="_blank" rel="noopener noreferrer">'
         f'{esc(label)}<span aria-hidden="true"> ↗</span>'
         f'<span class="sr-only">（另開新視窗）</span></a>'
+    )
+
+
+# 新單集上架後，各平台同步可能延遲；這段時間內提示聽眾改到 SoundOn 收聽
+RELEASE_NOTICE_HOURS = 12
+TAIPEI_TZ = timezone(timedelta(hours=8))
+
+
+def episode_published_at(ep: dict[str, Any]) -> datetime:
+    """單集上架時間：讀 meta.json 的 published_at（含時區的 ISO 8601），沒填時以發布日 00:00（臺灣時間）計。"""
+    raw = ep.get("published_at")
+    if raw:
+        dt = datetime.fromisoformat(raw)
+        return dt if dt.tzinfo else dt.replace(tzinfo=TAIPEI_TZ)
+    return datetime.fromisoformat(ep["date_published"]).replace(tzinfo=TAIPEI_TZ)
+
+
+def release_notice_html(site: dict[str, Any], ep: dict[str, Any]) -> str:
+    """上架延遲提示：預設隱藏，由 main.js 在上架後 RELEASE_NOTICE_HOURS 小時內顯示。"""
+    soundon = (site["links"].get("soundon") or {}).get("url")
+    if not soundon:
+        return ""
+    until = episode_published_at(ep) + timedelta(hours=RELEASE_NOTICE_HOURS)
+    return (
+        f'<p class="release-notice" data-release-until="{esc(until.isoformat())}" hidden>'
+        f"各平台推送上架時間可能有延遲，最新集數請至 "
+        f'{external_link(soundon, "SoundOn 聲浪")} 收聽。</p>'
     )
 
 
@@ -664,6 +691,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
               {chapters_preview}
             </ul>
           </details>
+          {release_notice_html(site, latest)}
           <div class="btn-group">
             {external_link(latest['links'].get('youtube_music') or ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube', f'aria-describedby="ep-title-{esc(latest["slug"])}"')}
             <a href="episodes/{esc(latest['slug'])}" class="btn btn-primary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀本集重點與章節</a>
@@ -1004,6 +1032,7 @@ def build_episode_detail_page(
           <h1>{esc(ep['number'])}：{esc(ep['title'])}</h1>
           <p class="hero-lead page-header-lead">{esc(ep['summary'])}</p>
           <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
+          {release_notice_html(site, ep)}
           <div class="btn-group">
             {''.join(listen_buttons)}
           </div>
@@ -1394,6 +1423,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 
         <section class="share-section" aria-labelledby="share-listen-heading">
           <h2 id="share-listen-heading" class="share-section-title">選擇平台收聽</h2>
+          {release_notice_html(site, ep)}
           <p class="cc-note">{esc(site['cc_note'])}。</p>
           <ul class="share-platform-list">
             {''.join(platform_items)}
