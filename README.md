@@ -30,7 +30,7 @@
 python3 scripts/build.py
 
 # 2. 啟動本機預覽伺服器
-python3 -m http.server 8000 --directory _site
+python3 scripts/serve.py
 ```
 
 接著在瀏覽器開啟 `http://localhost:8000` 即可預覽。

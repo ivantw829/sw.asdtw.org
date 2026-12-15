@@ -292,13 +292,13 @@ def render_episode_pager(
     items = []
     if older:
         items.append(
-            f'''<li class="pager-prev"><a href="{esc(older['slug'])}.html">'''
+            f'''<li class="pager-prev"><a href="{esc(older['slug'])}">'''
             f'''<span class="pager-label"><span aria-hidden="true">← </span>上一集{suffix}</span>'''
             f'''<span class="pager-title">{esc(older['number'])}：{esc(older['title'])}</span></a></li>'''
         )
     if newer:
         items.append(
-            f'''<li class="pager-next"><a href="{esc(newer['slug'])}.html">'''
+            f'''<li class="pager-next"><a href="{esc(newer['slug'])}">'''
             f'''<span class="pager-label">下一集{suffix}<span aria-hidden="true"> →</span></span>'''
             f'''<span class="pager-title">{esc(newer['number'])}：{esc(newer['title'])}</span></a></li>'''
         )
@@ -501,8 +501,8 @@ def render_base_html(
     nav_items = [
         ("home", home_href(root_prefix), "首頁"),
         ("episodes", f"{root_prefix}episodes/", "單集列表"),
-        ("about", f"{root_prefix}about.html", "關於我們"),
-        ("accessibility", f"{root_prefix}accessibility.html", "網站導覽與無障礙"),
+        ("about", f"{root_prefix}about", "關於我們"),
+        ("accessibility", f"{root_prefix}accessibility", "網站導覽與無障礙"),
     ]
     nav_links = []
     for key, href, label in nav_items:
@@ -607,8 +607,8 @@ def render_base_html(
           <h2 class="footer-heading">網站資訊</h2>
           <ul class="footer-links">
             <li><a href="{root_prefix}episodes/">所有單集與逐字稿</a></li>
-            <li><a href="{root_prefix}about.html">關於主持人與節目理念</a></li>
-            <li><a href="{root_prefix}accessibility.html">網站導覽與無障礙 2.1 AA 宣告</a></li>
+            <li><a href="{root_prefix}about">關於主持人與節目理念</a></li>
+            <li><a href="{root_prefix}accessibility">網站導覽與無障礙 2.1 AA 宣告</a></li>
             <li><a href="{root_prefix}sitemap.xml">XML Sitemap</a></li>
           </ul>{powered_by_html}
         </div>
@@ -655,7 +655,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             <span>片長 {esc(latest['duration'])}</span>
             <span>主持：{esc('、'.join(latest['hosts']))}</span>
           </div>
-          <h3 id="ep-title-{esc(latest['slug'])}"><a href="episodes/{esc(latest['slug'])}.html">{esc(latest['number'])}：{esc(latest['title'])}</a></h3>
+          <h3 id="ep-title-{esc(latest['slug'])}"><a href="episodes/{esc(latest['slug'])}">{esc(latest['number'])}：{esc(latest['title'])}</a></h3>
           <p>{esc(latest['summary'])}</p>
           <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
           <details class="chapter-preview">
@@ -666,8 +666,8 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
           </details>
           <div class="btn-group">
             {external_link(latest['links'].get('youtube_music') or ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube', f'aria-describedby="ep-title-{esc(latest["slug"])}"')}
-            <a href="episodes/{esc(latest['slug'])}.html" class="btn btn-primary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀本集重點與章節</a>
-            <a href="transcripts/{esc(latest['slug'])}.html" class="btn btn-secondary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀完整逐字稿</a>
+            <a href="episodes/{esc(latest['slug'])}" class="btn btn-primary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀本集重點與章節</a>
+            <a href="transcripts/{esc(latest['slug'])}" class="btn btn-secondary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀完整逐字稿</a>
             <a href="share/{esc(latest['slug'])}/" class="btn btn-secondary" aria-describedby="ep-title-{esc(latest['slug'])}">分享本集</a>
           </div>
         </article>
@@ -730,7 +730,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             </p>
             <div class="btn-group">
               {external_link(ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
-              <a href="episodes/{esc(intro_ep['slug']) if intro_ep else 'index'}.html" class="btn btn-primary">從 EP0 開始認識我們</a>
+              <a href="episodes/{esc(intro_ep['slug']) if intro_ep else ''}" class="btn btn-primary">從 EP0 開始認識我們</a>
               <a href="#where-to-listen" class="btn btn-secondary">在哪裡收聽？</a>
               {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
             </div>
@@ -781,7 +781,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
       <section class="section" aria-labelledby="hosts-heading">
         <div class="section-header">
           <h2 id="hosts-heading">共同主持人</h2>
-          <a href="about.html">了解更多背景</a>
+          <a href="about">了解更多背景</a>
         </div>
         <div class="grid-2">
           {host_cards}
@@ -850,15 +850,15 @@ def build_episodes_index_page(
             <span>片長 {esc(ep['duration'])}</span>
             <span>主持：{esc('、'.join(ep['hosts']))}</span>
           </div>
-          <h2 id="ep-title-{esc(ep['slug'])}"><a href="{esc(ep['slug'])}.html">{esc(ep['number'])}：{esc(ep['title'])}</a></h2>
+          <h2 id="ep-title-{esc(ep['slug'])}"><a href="{esc(ep['slug'])}">{esc(ep['number'])}：{esc(ep['title'])}</a></h2>
           <p>{esc(ep['summary'])}</p>
           <ul class="tag-list" aria-label="單集主題標籤">
             {''.join(f'<li class="tag">{esc(t)}</li>' for t in ep['tags'])}
           </ul>
           <div class="btn-group">
             {external_link(ep.get('links', {}).get('youtube_music') or site['links']['youtube_music']['url'], '前往 YouTube Music 收聽', 'btn btn-youtube', f'aria-describedby="ep-title-{esc(ep["slug"])}"')}
-            <a href="{esc(ep['slug'])}.html" class="btn btn-primary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀本集重點與章節</a>
-            <a href="../transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀完整逐字稿</a>
+            <a href="{esc(ep['slug'])}" class="btn btn-primary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀本集重點與章節</a>
+            <a href="../transcripts/{esc(ep['slug'])}" class="btn btn-secondary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀完整逐字稿</a>
             <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary" aria-describedby="ep-title-{esc(ep['slug'])}">分享本集</a>
           </div>
         </article>"""
@@ -899,7 +899,7 @@ def build_episodes_index_page(
                     "name": f"{ep['number']}：{ep['title']}",
                     "episodeNumber": episode_number_int(ep),
                     "datePublished": ep["date_published"],
-                    "url": f"{site['base_url']}/episodes/{ep['slug']}.html",
+                    "url": f"{site['base_url']}/episodes/{ep['slug']}",
                 }
                 for ep in episodes
             ],
@@ -972,7 +972,7 @@ def build_episode_detail_page(
         </div>
         """
 
-    transcript_rel_url = f"../transcripts/{esc(ep['slug'])}.html"
+    transcript_rel_url = f"../transcripts/{esc(ep['slug'])}"
     chapter_overview_items = "".join(
         f"""
         <li>
@@ -1042,7 +1042,7 @@ def build_episode_detail_page(
       {render_episode_pager(episodes, ep)}
     """
 
-    ep_url = f"{site['base_url']}/episodes/{ep['slug']}.html"
+    ep_url = f"{site['base_url']}/episodes/{ep['slug']}"
     json_ld = [
         {
             "@context": "https://schema.org",
@@ -1082,7 +1082,7 @@ def build_episode_detail_page(
         site=site,
         page_title=f"{ep['number']}：{ep['title']}",
         description=ep["summary"],
-        canonical_path=f"/episodes/{ep['slug']}.html",
+        canonical_path=f"/episodes/{ep['slug']}",
         current_nav="episodes",
         root_prefix="../",
         main_html=main_html,
@@ -1147,7 +1147,7 @@ def build_episode_transcript_page(
           </section>"""
         )
 
-    ep_rel_url = f"../episodes/{esc(ep['slug'])}.html"
+    ep_rel_url = f"../episodes/{esc(ep['slug'])}"
     ytm_url = ep.get("links", {}).get("youtube_music") or site["links"]["youtube_music"]["url"]
     listen_btn = external_link(ytm_url, "前往 YouTube Music 邊聽邊讀", "btn btn-youtube")
     time_hint = (
@@ -1219,8 +1219,8 @@ def build_episode_transcript_page(
       {render_episode_pager(episodes, ep, transcript=True)}
     """
 
-    ep_url = f"{site['base_url']}/episodes/{ep['slug']}.html"
-    transcript_url = f"{site['base_url']}/transcripts/{ep['slug']}.html"
+    ep_url = f"{site['base_url']}/episodes/{ep['slug']}"
+    transcript_url = f"{site['base_url']}/transcripts/{ep['slug']}"
     json_ld = [
         {
             "@context": "https://schema.org",
@@ -1251,7 +1251,7 @@ def build_episode_transcript_page(
         site=site,
         page_title=f"{ep['number']}：{ep['title']} 完整逐字稿",
         description=f"《{site['site_name']}》{ep['number']}「{ep['title']}」完整無障礙文字逐字稿。",
-        canonical_path=f"/transcripts/{ep['slug']}.html",
+        canonical_path=f"/transcripts/{ep['slug']}",
         current_nav="episodes",
         root_prefix="../",
         main_html=main_html,
@@ -1269,7 +1269,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     root_prefix = "../../"
     base_url = site["base_url"].rstrip("/")
     share_url = f"{base_url}/share/{ep['slug']}/"
-    canonical_url = f"{base_url}/episodes/{ep['slug']}.html"
+    canonical_url = f"{base_url}/episodes/{ep['slug']}"
     full_title = f"{ep['number']}：{ep['title']}｜收聽與分享｜{site['site_name']}"
     og_title = f"{ep['number']}：{ep['title']}｜{site['site_name']}"
     description = ep["summary"]
@@ -1403,8 +1403,8 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
         <section class="share-section" aria-labelledby="share-read-heading">
           <h2 id="share-read-heading" class="share-section-title">本集重點與無障礙逐字稿</h2>
           <div class="share-read-grid">
-            <a href="{root_prefix}episodes/{esc(ep['slug'])}.html" class="btn btn-secondary share-platform-btn">閱讀本集重點與章節</a>
-            <a href="{root_prefix}transcripts/{esc(ep['slug'])}.html" class="btn btn-secondary share-platform-btn">閱讀完整逐字稿</a>
+            <a href="{root_prefix}episodes/{esc(ep['slug'])}" class="btn btn-secondary share-platform-btn">閱讀本集重點與章節</a>
+            <a href="{root_prefix}transcripts/{esc(ep['slug'])}" class="btn btn-secondary share-platform-btn">閱讀完整逐字稿</a>
           </div>
         </section>
 
@@ -1440,7 +1440,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
         <ul class="share-footer-links">
           <li><a href="{home_href(root_prefix)}">前往官網首頁</a></li>
           <li><a href="{root_prefix}episodes/">瀏覽所有單集</a></li>
-          <li><a href="{root_prefix}accessibility.html">無障礙宣告</a></li>
+          <li><a href="{root_prefix}accessibility">無障礙宣告</a></li>
         </ul>
       </nav>
       <p class="share-copyright">© {year} {esc(site['site_name'])} Podcast. {esc(site['tagline'])}</p>
@@ -1524,7 +1524,7 @@ def build_about_page(site: dict[str, Any]) -> str:
             "@context": "https://schema.org",
             "@type": "AboutPage",
             "name": f"關於我們｜{site['site_name']}",
-            "url": f"{site['base_url']}/about.html",
+            "url": f"{site['base_url']}/about",
             "description": site["description"],
         }
     ]
@@ -1533,7 +1533,7 @@ def build_about_page(site: dict[str, Any]) -> str:
         site=site,
         page_title="關於我們",
         description=site["description"],
-        canonical_path="/about.html",
+        canonical_path="/about",
         current_nav="about",
         root_prefix="",
         main_html=main_html,
@@ -1545,7 +1545,7 @@ def build_accessibility_page(
     site: dict[str, Any], episodes: list[dict[str, Any]]
 ) -> str:
     ep_links = "".join(
-        f'<li><a href="episodes/{esc(ep["slug"])}.html">{esc(ep["number"])}：{esc(ep["title"])}</a>（<a href="transcripts/{esc(ep["slug"])}.html">完整逐字稿</a>｜<a href="share/{esc(ep["slug"])}/">分享頁</a>）</li>'
+        f'<li><a href="episodes/{esc(ep["slug"])}">{esc(ep["number"])}：{esc(ep["title"])}</a>（<a href="transcripts/{esc(ep["slug"])}">完整逐字稿</a>｜<a href="share/{esc(ep["slug"])}/">分享頁</a>）</li>'
         for ep in episodes
     )
     email = site.get("email", "sw@asdtw.org")
@@ -1628,8 +1628,8 @@ def build_accessibility_page(
                 {ep_links}
               </ul>
             </li>
-            <li><a href="about.html">3. 關於我們</a></li>
-            <li><a href="accessibility.html">4. 網站導覽與無障礙宣告</a></li>
+            <li><a href="about">3. 關於我們</a></li>
+            <li><a href="accessibility">4. 網站導覽與無障礙宣告</a></li>
           </ul>
         </section>
 
@@ -1647,7 +1647,7 @@ def build_accessibility_page(
             "@context": "https://schema.org",
             "@type": "WebPage",
             "name": f"網站導覽與無障礙宣告｜{site['site_name']}",
-            "url": f"{site['base_url']}/accessibility.html",
+            "url": f"{site['base_url']}/accessibility",
             "description": "本網站快速鍵說明、網站架構導覽與無障礙規範 2.1 版 AA 級設計宣告。",
         }
     ]
@@ -1656,7 +1656,7 @@ def build_accessibility_page(
         site=site,
         page_title="網站導覽與無障礙宣告",
         description="《不是社工的社工》Podcast 網站導覽、快速鍵（Accesskey）說明與無障礙 2.1 AA 設計宣告。",
-        canonical_path="/accessibility.html",
+        canonical_path="/accessibility",
         current_nav="accessibility",
         root_prefix="",
         main_html=main_html,
@@ -1668,7 +1668,7 @@ def build_404_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
     """找不到頁面時顯示的 404 頁。會出現在任意路徑，所以連結與資源一律用根目錄絕對路徑。"""
     latest = episodes[0] if episodes else None
     latest_item = (
-        f'<li><a href="/episodes/{esc(latest["slug"])}.html">收聽最新一集：{esc(latest["number"])}：{esc(latest["title"])}</a></li>'
+        f'<li><a href="/episodes/{esc(latest["slug"])}">收聽最新一集：{esc(latest["number"])}：{esc(latest["title"])}</a></li>'
         if latest
         else ""
     )
@@ -1687,7 +1687,7 @@ def build_404_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
           <li><a href="/">回到首頁</a></li>
           <li><a href="/episodes/">瀏覽所有單集與逐字稿</a></li>
           {latest_item}
-          <li><a href="/accessibility.html">查看網站導覽</a></li>
+          <li><a href="/accessibility">查看網站導覽</a></li>
         </ul>
         {report_html}
       </div>
@@ -1734,15 +1734,15 @@ def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> s
     urls = [
         (f"{base}/", latest, "1.0"),
         (f"{base}/episodes/", latest, "0.9"),
-        (f"{base}/about.html", latest, "0.7"),
-        (f"{base}/accessibility.html", latest, "0.5"),
+        (f"{base}/about", latest, "0.7"),
+        (f"{base}/accessibility", latest, "0.5"),
     ]
     for ep in episodes:
         urls.append(
-            (f"{base}/episodes/{ep['slug']}.html", ep["date_published"], "0.9")
+            (f"{base}/episodes/{ep['slug']}", ep["date_published"], "0.9")
         )
         urls.append(
-            (f"{base}/transcripts/{ep['slug']}.html", ep["date_published"], "0.8")
+            (f"{base}/transcripts/{ep['slug']}", ep["date_published"], "0.8")
         )
 
     entries = "\n".join(

@@ -32,6 +32,7 @@ sw.asdtw.org/
 ├── scripts/
 │   ├── build.py                  # Python 3 靜態產生器（產出所有 HTML、404.html、sitemap.xml、robots.txt、site.webmanifest）
 │   ├── make_og.py                # 產生 1200×630 社群分享圖（部署時自動執行）
+│   ├── serve.py                  # 本機預覽伺服器（模擬 GitHub Pages，支援不帶 .html 的網址）
 │   └── make_images.py            # 產生封面／標誌的 WebP 與多尺寸版本（需 Pillow，本機手動執行）
 ├── .github/
 │   └── workflows/
@@ -81,7 +82,7 @@ content/episodes/ep1/transcript.srt
 
 ### 步驟 2：建立 `meta.json`
 複製 `content/episodes/ep0/meta.json` 至 `content/episodes/ep1/meta.json`，並更新以下欄位：
-- `slug`：`ep1`（會成為網址 `/episodes/ep1.html`）
+- `slug`：`ep1`（會成為網址 `/episodes/ep1`；檔案仍輸出為 `ep1.html`，GitHub Pages 會自動對應不帶副檔名的網址）
 - `number`：`EP1`
 - `title`：單集標題（建議包含聽眾會搜尋的核心關鍵字）
 - `date_published`：`YYYY-MM-DD`
@@ -95,7 +96,7 @@ content/episodes/ep1/transcript.srt
 ### 步驟 3：本機建置與預覽
 ```bash
 python3 scripts/build.py
-python3 -m http.server 8000 --directory _site
+python3 scripts/serve.py
 ```
 開啟瀏覽器前往 `http://localhost:8000` 確認排版、章節跳轉、逐字稿搜尋與無障礙操作皆正常。
 
