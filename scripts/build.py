@@ -294,13 +294,84 @@ def cover_picture(
     )
 
 
+YOUTUBE_ID_RE = re.compile(r"(?:watch\?(?:.*&)?v=|youtu\.be/)([A-Za-z0-9_-]{11})")
+
+
+def youtube_video_id(ep: dict[str, Any]) -> str:
+    """從單集的 YouTube 連結（watch?v= 或 youtu.be/）取出 11 碼影片 ID；沒有時回傳空字串。"""
+    url = (ep.get("links") or {}).get("youtube") or ""
+    m = YOUTUBE_ID_RE.search(url)
+    return m.group(1) if m else ""
+
+
 def youtube_time_url(ep: dict[str, Any], seconds: float) -> str:
     """回傳該集 YouTube 影片從指定秒數開始播放的網址；沒有 YouTube 單集連結時回傳空字串。"""
-    url = (ep.get("links") or {}).get("youtube") or ""
-    if "watch?v=" not in url and "youtu.be/" not in url:
+    video_id = youtube_video_id(ep)
+    if not video_id:
         return ""
-    sep = "&" if "?" in url else "?"
-    return f"{url}{sep}t={int(seconds)}s"
+    return f"https://www.youtube.com/watch?v={video_id}&t={int(seconds)}s"
+
+
+# 搜尋結果摘要的建議長度上限：Google 中文摘要約顯示 80～100 字，超過會被截斷
+SEO_DESCRIPTION_LIMIT = 100
+
+
+def short_description(text: str, limit: int = SEO_DESCRIPTION_LIMIT) -> str:
+    """把長摘要縮成搜尋結果用的描述：取 limit 字內最後一個完整句子，找不到就截斷加「…」。"""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    cut = max(head.rfind(p) for p in "。！？")
+    # 句子太短（不到一半）時，寧可截斷也要保留足夠資訊
+    if cut >= limit // 2:
+        return head[: cut + 1]
+    return head[: limit - 1].rstrip("，、。；：「（ ") + "…"
+
+
+def episode_seo_description(ep: dict[str, Any]) -> str:
+    return ep.get("seo_description") or short_description(ep["summary"])
+
+
+def site_seo_description(site: dict[str, Any]) -> str:
+    return site.get("seo_description") or short_description(site["description"])
+
+
+def episode_seo_title(site: dict[str, Any], ep: dict[str, Any]) -> str:
+    """單集頁 <title>：有 seo_title 就用（再接節目名），否則用「EPn：標題｜節目名」。"""
+    title = ep.get("seo_title") or f"{ep['number']}：{ep['title']}"
+    return f"{title}｜{site['site_name']}"
+
+
+def episode_modified_date(ep: dict[str, Any]) -> str:
+    """逐字稿勘誤等更新後的日期（meta.json 的 date_modified），沒填就是發布日。"""
+    return ep.get("date_modified") or ep["date_published"]
+
+
+def hosts_json_ld(site: dict[str, Any], ep: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """主持人的 schema.org Person；給單集時只列出該集的主持人。"""
+    names = set(ep["hosts"]) if ep and ep.get("hosts") else None
+    people = []
+    for h in site["hosts"]:
+        if names is not None and h["name"] not in names:
+            continue
+        person: dict[str, Any] = {"@type": "Person", "name": h["name"], "description": h["role"]}
+        if h.get("website"):
+            person["url"] = h["website"]
+        if h.get("same_as"):
+            person["sameAs"] = h["same_as"]
+        people.append(person)
+    return people
+
+
+def publisher_json_ld(site: dict[str, Any]) -> dict[str, Any] | None:
+    pb = site.get("powered_by") or {}
+    if not pb.get("url"):
+        return None
+    org: dict[str, Any] = {"@type": "Organization", "name": pb.get("name", ""), "url": pb["url"]}
+    if pb.get("logo"):
+        org["logo"] = f"{site['base_url'].rstrip('/')}/{pb['logo']}"
+    return org
 
 
 def render_episode_pager(
@@ -405,6 +476,12 @@ def og_image_for(site: dict[str, Any], ep: dict[str, Any] | None = None) -> tupl
     return f"{base}/assets/og-cover.jpg", COVER_ALT
 
 
+GOOGLE_FONTS_CSS = (
+    "https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700"
+    "&amp;family=Noto+Serif+TC:wght@700&amp;display=swap"
+)
+
+
 def render_head(
     *,
     site: dict[str, Any],
@@ -412,7 +489,7 @@ def render_head(
     full_title: str,
     description: str,
     keywords: list[str],
-    canonical_url: str,
+    canonical_url: str | None,
     og_title: str,
     og_url: str,
     og_type: str,
@@ -432,6 +509,9 @@ def render_head(
         if published_time
         else ""
     )
+    canonical_tag = (
+        f'\n  <link rel="canonical" href="{esc(canonical_url)}">' if canonical_url else ""
+    )
     feed = rss_url(site)
     feed_tag = (
         f'\n  <link rel="alternate" type="application/rss+xml" '
@@ -448,8 +528,7 @@ def render_head(
   {HEAD_VIEWPORT_META}
   <title>{esc(full_title)}</title>
   <meta name="description" content="{esc(description)}">
-  <meta name="keywords" content="{esc(', '.join(keywords))}">{robots_tag}
-  <link rel="canonical" href="{esc(canonical_url)}">{feed_tag}
+  <meta name="keywords" content="{esc(', '.join(keywords))}">{robots_tag}{canonical_tag}{feed_tag}
   <link rel="icon" href="{root_prefix}favicon.ico?v=2" sizes="32x32">
   <link rel="icon" type="image/png" sizes="64x64" href="{root_prefix}assets/favicon.png?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="{root_prefix}assets/apple-touch-icon.png?v=2">
@@ -474,10 +553,11 @@ def render_head(
   <meta name="twitter:image" content="{esc(og_image)}">
   <meta name="twitter:image:alt" content="{esc(og_alt)}">
 
-  <!-- 字體預先連線（退回系統字體仍可清晰閱讀） -->
+  <!-- 字體非同步載入，不擋首次繪製（載入前先用系統字體） -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+  <link rel="preload" as="style" href="{GOOGLE_FONTS_CSS}" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="{GOOGLE_FONTS_CSS}"></noscript>
   <link rel="stylesheet" href="{root_prefix}assets/style.css{asset_version('style.css')}">
 
   <!-- 結構化資料 (JSON-LD) -->
@@ -501,8 +581,9 @@ def render_base_html(
     og_episode: dict[str, Any] | None = None,
     nav_is_child: bool = False,
     published_time: str | None = None,
+    full_title: str | None = None,
 ) -> str:
-    full_title = (
+    full_title = full_title or (
         f"{page_title}｜{site['site_name']}"
         if page_title != site["site_name"]
         else f"{site['site_name']}｜{site['tagline']}"
@@ -834,15 +915,8 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             "url": site["base_url"],
             "image": f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg",
             "inLanguage": site["language"],
-            "author": [
-                {
-                    "@type": "Person",
-                    "name": h["name"],
-                    "description": h["role"],
-                    **({"url": h["website"]} if h.get("website") else {}),
-                }
-                for h in site["hosts"]
-            ],
+            "author": hosts_json_ld(site),
+            **({"publisher": publisher_json_ld(site)} if publisher_json_ld(site) else {}),
             "sameAs": [item["url"] for _, item in get_podcast_platforms(site)] + [dc["url"]],
             **({"webFeed": rss_url(site)} if rss_url(site) else {}),
         },
@@ -851,7 +925,7 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
     return render_base_html(
         site=site,
         page_title=site["site_name"],
-        description=site["description"],
+        description=site_seo_description(site),
         canonical_path="/",
         current_nav="home",
         root_prefix="",
@@ -954,6 +1028,43 @@ def build_episodes_index_page(
     )
 
 
+def render_youtube_facade(ep: dict[str, Any]) -> str:
+    """嵌入該集 YouTube 影片：先只顯示縮圖（不載入 YouTube），點擊後由 main.js 換成播放器。
+    沒有 JS 時就是一般的 YouTube 連結。"""
+    video_id = youtube_video_id(ep)
+    if not video_id:
+        return ""
+    label = f"{ep['number']}：{ep['title']}"
+    watch_url = f"https://www.youtube.com/watch?v={video_id}"
+    return f"""
+        <section class="card card-stack" aria-labelledby="video-heading">
+          <h2 id="video-heading">觀看本集影片</h2>
+          <div class="video-embed" data-youtube-id="{esc(video_id)}" data-youtube-title="{esc(label)} YouTube 影片播放器">
+            <a href="{esc(watch_url)}" class="video-facade" target="_blank" rel="noopener noreferrer">
+              <img src="https://i.ytimg.com/vi/{esc(video_id)}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async">
+              <span class="video-play" aria-hidden="true"></span>
+              <span class="video-facade-label">播放 {esc(label)} 影片<span class="sr-only">（YouTube，另開新視窗）</span></span>
+            </a>
+          </div>
+          <p class="page-header-note">點擊後才會載入 YouTube 播放器；影片提供 CC 字幕。</p>
+        </section>"""
+
+
+def render_references(ep: dict[str, Any]) -> str:
+    """單集頁「延伸閱讀與資料來源」：meta.json 的 references（[{title, url}]），沒填就不顯示。"""
+    refs = [r for r in ep.get("references") or [] if r.get("title") and r.get("url")]
+    if not refs:
+        return ""
+    items = "".join(f"<li>{external_link(r['url'], r['title'])}</li>" for r in refs)
+    return f"""
+        <section class="card card-stack" aria-labelledby="references-heading">
+          <h2 id="references-heading">延伸閱讀與資料來源</h2>
+          <ul class="reference-list">
+            {items}
+          </ul>
+        </section>"""
+
+
 def build_episode_detail_page(
     site: dict[str, Any],
     ep: dict[str, Any],
@@ -1000,6 +1111,9 @@ def build_episode_detail_page(
         </div>
         """
 
+    video_html = render_youtube_facade(ep)
+    references_html = render_references(ep)
+
     transcript_rel_url = f"../transcripts/{esc(ep['slug'])}"
     chapter_overview_items = "".join(
         f"""
@@ -1045,6 +1159,7 @@ def build_episode_detail_page(
         </header>
 
         {audio_html}
+        {video_html}
 
         <section class="card card-stack" aria-labelledby="takeaways-heading">
           <h2 id="takeaways-heading">本集重點提要</h2>
@@ -1067,35 +1182,67 @@ def build_episode_detail_page(
             <a href="{transcript_rel_url}" class="btn btn-primary">前往閱讀完整逐字稿</a>
           </div>
         </section>
+        {references_html}
       </article>
       {render_episode_pager(episodes, ep)}
     """
 
     ep_url = f"{site['base_url']}/episodes/{ep['slug']}"
-    json_ld = [
-        {
-            "@context": "https://schema.org",
-            "@type": "PodcastEpisode",
-            "name": f"{ep['number']}：{ep['title']}",
-            "episodeNumber": episode_number_int(ep),
-            "description": ep["summary"],
-            "datePublished": ep["date_published"],
-            "duration": ep["duration_iso"],
-            "url": ep_url,
-            "image": og_image_for(site, ep)[0],
-            "inLanguage": site["language"],
-            "keywords": ", ".join(ep["tags"]),
-            "sameAs": [
-                url
-                for key, url in ep.get("links", {}).items()
-                if url and key != "audio_url"
-            ],
-            "partOfSeries": {
-                "@type": "PodcastSeries",
-                "name": site["site_name"],
-                "url": site["base_url"],
-            },
+    published_iso = episode_published_at(ep).isoformat()
+    hosts = hosts_json_ld(site, ep)
+    publisher = publisher_json_ld(site)
+    episode_ld: dict[str, Any] = {
+        "@context": "https://schema.org",
+        "@type": "PodcastEpisode",
+        "name": f"{ep['number']}：{ep['title']}",
+        "episodeNumber": episode_number_int(ep),
+        "description": ep["summary"],
+        "datePublished": published_iso,
+        "duration": ep["duration_iso"],
+        "url": ep_url,
+        "image": og_image_for(site, ep)[0],
+        "inLanguage": site["language"],
+        "keywords": ", ".join(ep["tags"]),
+        "partOfSeries": {
+            "@type": "PodcastSeries",
+            "name": site["site_name"],
+            "url": site["base_url"],
         },
+    }
+    if ep.get("date_modified"):
+        episode_ld["dateModified"] = ep["date_modified"]
+    if hosts:
+        episode_ld["author"] = hosts
+        episode_ld["actor"] = hosts
+    if publisher:
+        episode_ld["publisher"] = publisher
+    same_as = [url for key, url in ep.get("links", {}).items() if url and key != "audio_url"]
+    if same_as:
+        episode_ld["sameAs"] = same_as
+    if ep["links"].get("audio_url"):
+        episode_ld["associatedMedia"] = {
+            "@type": "MediaObject",
+            "contentUrl": ep["links"]["audio_url"],
+            "encodingFormat": "audio/mpeg",
+        }
+    video_id = youtube_video_id(ep)
+    if video_id:
+        episode_ld["video"] = {
+            "@type": "VideoObject",
+            "name": f"{ep['number']}：{ep['title']}｜{site['site_name']}",
+            "description": ep["summary"],
+            "thumbnailUrl": [
+                f"https://i.ytimg.com/vi/{video_id}/maxresdefault.jpg",
+                f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+            ],
+            "uploadDate": published_iso,
+            "duration": ep["duration_iso"],
+            "embedUrl": f"https://www.youtube-nocookie.com/embed/{video_id}",
+            "contentUrl": f"https://www.youtube.com/watch?v={video_id}",
+            "inLanguage": site["language"],
+        }
+    json_ld = [
+        episode_ld,
         {
             "@context": "https://schema.org",
             "@type": "BreadcrumbList",
@@ -1110,7 +1257,8 @@ def build_episode_detail_page(
     return render_base_html(
         site=site,
         page_title=f"{ep['number']}：{ep['title']}",
-        description=ep["summary"],
+        full_title=episode_seo_title(site, ep),
+        description=episode_seo_description(ep),
         canonical_path=f"/episodes/{ep['slug']}",
         current_nav="episodes",
         root_prefix="../",
@@ -1122,6 +1270,17 @@ def build_episode_detail_page(
         nav_is_child=True,
         published_time=ep["date_published"],
     )
+
+
+def transcript_description(site: dict[str, Any], ep: dict[str, Any]) -> str:
+    """逐字稿頁描述：說明這是完整逐字稿，再列出章節標題，讓搜尋結果看得出談了什麼。"""
+    prefix = f"{ep['number']}「{ep['title']}」完整逐字稿，依章節分段、可搜尋。"
+    skip = {"開場", "結尾"}
+    titles = [c["title"] for c in ep.get("chapters", []) if c["title"] not in skip]
+    if not titles:
+        return prefix + short_description(ep["summary"], max(SEO_DESCRIPTION_LIMIT - len(prefix), 40))
+    chapters = "章節：" + "、".join(titles) + "。"
+    return prefix + short_description(chapters, max(SEO_DESCRIPTION_LIMIT - len(prefix), 40))
 
 
 def build_episode_transcript_page(
@@ -1255,8 +1414,9 @@ def build_episode_transcript_page(
             "@context": "https://schema.org",
             "@type": "WebPage",
             "name": f"{ep['number']}：{ep['title']} 完整逐字稿",
-            "description": f"《{site['site_name']}》{ep['number']}「{ep['title']}」完整逐字稿。",
+            "description": transcript_description(site, ep),
             "url": transcript_url,
+            **({"dateModified": ep["date_modified"]} if ep.get("date_modified") else {}),
             "inLanguage": site["language"],
             "isPartOf": {
                 "@type": "PodcastEpisode",
@@ -1279,7 +1439,7 @@ def build_episode_transcript_page(
     return render_base_html(
         site=site,
         page_title=f"{ep['number']}：{ep['title']} 完整逐字稿",
-        description=f"《{site['site_name']}》{ep['number']}「{ep['title']}」完整無障礙文字逐字稿。",
+        description=transcript_description(site, ep),
         canonical_path=f"/transcripts/{ep['slug']}",
         current_nav="episodes",
         root_prefix="../",
@@ -1298,10 +1458,10 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     root_prefix = "../../"
     base_url = site["base_url"].rstrip("/")
     share_url = f"{base_url}/share/{ep['slug']}/"
-    canonical_url = f"{base_url}/episodes/{ep['slug']}"
+    episode_url = f"{base_url}/episodes/{ep['slug']}"
     full_title = f"{ep['number']}：{ep['title']}｜收聽與分享｜{site['site_name']}"
-    og_title = f"{ep['number']}：{ep['title']}｜{site['site_name']}"
-    description = ep["summary"]
+    og_title = episode_seo_title(site, ep)
+    description = episode_seo_description(ep)
     year = datetime.now(timezone.utc).year
 
     keywords = list(dict.fromkeys(site["keywords"] + ep.get("tags", [])))
@@ -1326,7 +1486,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
             f'<li>{external_link(discord_url, "加入 Discord 社群討論本集", "btn btn-secondary share-platform-btn")}</li>'
         )
 
-    short_summary = description if len(description) <= 90 else description[:90].rstrip("，、。 ") + "…"
+    short_summary = short_description(ep["summary"], 90)
     share_copy_text = (
         f"推薦收聽《{site['site_name']}》{ep['number']}「{ep['title']}」\n"
         f"{short_summary}\n"
@@ -1361,7 +1521,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
             "@type": "PodcastEpisode",
             "name": f"{ep['number']}：{ep['title']}",
             "episodeNumber": episode_number_int(ep),
-            "url": canonical_url,
+            "url": episode_url,
         },
     }
     head_html = render_head(
@@ -1370,7 +1530,8 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
         full_title=full_title,
         description=description,
         keywords=keywords,
-        canonical_url=canonical_url,
+        # 分享頁是 noindex，不再加 canonical，避免和 noindex 互相矛盾
+        canonical_url=None,
         og_title=og_title,
         og_url=share_url,
         og_type="article",
@@ -1562,7 +1723,7 @@ def build_about_page(site: dict[str, Any]) -> str:
     return render_base_html(
         site=site,
         page_title="關於我們",
-        description=site["description"],
+        description=site_seo_description(site),
         canonical_path="/about",
         current_nav="about",
         root_prefix="",
@@ -1758,7 +1919,7 @@ def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> s
     base = site["base_url"].rstrip("/")
     # 以最新一集的發布日當作列表類頁面的更新日，避免每次部署都改動 lastmod
     latest = max(
-        (ep["date_published"] for ep in episodes),
+        (episode_modified_date(ep) for ep in episodes),
         default=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
     )
     urls = [
@@ -1768,12 +1929,9 @@ def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> s
         (f"{base}/accessibility", latest, "0.5"),
     ]
     for ep in episodes:
-        urls.append(
-            (f"{base}/episodes/{ep['slug']}", ep["date_published"], "0.9")
-        )
-        urls.append(
-            (f"{base}/transcripts/{ep['slug']}", ep["date_published"], "0.8")
-        )
+        modified = episode_modified_date(ep)
+        urls.append((f"{base}/episodes/{ep['slug']}", modified, "0.9"))
+        urls.append((f"{base}/transcripts/{ep['slug']}", modified, "0.8"))
 
     entries = "\n".join(
         f"""  <url>
@@ -1790,19 +1948,17 @@ def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> s
 """
 
 
+# 訓練型 AI 爬蟲：收集內容拿去訓練模型，不讓它們爬 /transcripts/ 下的完整逐字稿。
+# 搜尋型／使用者觸發的爬蟲（OAI-SearchBot、ChatGPT-User、Claude-SearchBot、Claude-User、
+# PerplexityBot、Perplexity-User、DuckAssistBot、MistralAI-User、YouBot、PetalBot）
+# 刻意不列在這裡：它們是在使用者搜尋時抓網頁並附上連結，適用一般搜尋引擎的規則。
 AI_CRAWLER_USER_AGENTS = [
     "GPTBot",
-    "ChatGPT-User",
-    "OAI-SearchBot",
     "ClaudeBot",
     "Claude-Web",
-    "Claude-SearchBot",
-    "Claude-User",
     "anthropic-ai",
     "Google-Extended",
     "Google-CloudVertexBot",
-    "PerplexityBot",
-    "Perplexity-User",
     "Applebot-Extended",
     "Meta-ExternalAgent",
     "Meta-ExternalFetcher",
@@ -1812,17 +1968,13 @@ AI_CRAWLER_USER_AGENTS = [
     "Bytespider",
     "cohere-ai",
     "cohere-training-data-crawler",
-    "MistralAI-User",
-    "DuckAssistBot",
     "AI2Bot",
     "Ai2Bot-Dolma",
     "Diffbot",
-    "YouBot",
     "Timpibot",
     "omgili",
     "omgilibot",
     "Webzio-Extended",
-    "PetalBot",
     "PanguBot",
 ]
 
@@ -1830,10 +1982,11 @@ AI_CRAWLER_USER_AGENTS = [
 def build_robots_txt(site: dict[str, Any]) -> str:
     ai_agents_block = "\n".join(f"User-agent: {ua}" for ua in AI_CRAWLER_USER_AGENTS)
     return (
-        "# 允許一般搜尋引擎（Google、Bing 等）完整索引全站與逐字稿（維持 SEO）\n"
+        "# 允許一般搜尋引擎（Google、Bing 等）與 AI 搜尋型爬蟲（ChatGPT 搜尋、Claude、\n"
+        "# Perplexity 等，使用者搜尋時引用並附上連結）完整索引全站與逐字稿\n"
         "User-agent: *\n"
         "Allow: /\n\n"
-        "# 允許 AI 爬蟲爬取網站主體內容（首頁、關於我們、單集簡介與重點提要），\n"
+        "# 訓練型 AI 爬蟲可以爬網站主體內容（首頁、關於我們、單集簡介與重點提要），\n"
         "# 但禁止爬取 /transcripts/ 下的完整逐字稿\n"
         f"{ai_agents_block}\n"
         "Disallow: /transcripts/\n"

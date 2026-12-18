@@ -13,7 +13,8 @@
 - **純靜態、零相依建置**：僅使用 Python 3 標準函式庫（`scripts/build.py`）將單集設定檔與 `.srt` 逐字稿編譯為純靜態 HTML，由 GitHub Actions 自動部署至 GitHub Pages。
 - **SEO 搜尋引擎最佳化**：
   - 每集提供純靜態完整逐字稿，利於搜尋引擎索引長尾議題關鍵字。
-  - 內建 JSON-LD 結構化資料（`WebSite`、`PodcastSeries`、`PodcastEpisode`、`BreadcrumbList`）。
+  - 內建 JSON-LD 結構化資料（`WebSite`、`PodcastSeries`、`PodcastEpisode`、`VideoObject`、`BreadcrumbList`）。
+  - 單集可另設搜尋結果用的標題與摘要；有 YouTube 影片的單集會嵌入點擊才載入的播放器。
   - 自動產出 `sitemap.xml`、`robots.txt`、`canonical`、Open Graph 與 Twitter Card。
 - **無障礙標章 2.1 AA 級（WCAG 2.1 AA）設計**：
   - 每集皆附分章節、可即時關鍵字搜尋與開關時間軸的完整逐字稿（WCAG 1.2.1）。

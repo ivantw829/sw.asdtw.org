@@ -444,4 +444,36 @@
     const until = Date.parse(el.getAttribute("data-release-until"));
     if (!isNaN(until) && Date.now() < until) el.hidden = false;
   });
+
+  /* ------------------------------------------------------------------
+   * 7. 單集 YouTube 影片：點擊縮圖後才載入播放器
+   *    沒點之前不載入任何 YouTube 程式；沒有 JS 時縮圖就是一般的 YouTube 連結。
+   * ------------------------------------------------------------------ */
+  document.querySelectorAll(".video-embed[data-youtube-id]").forEach(function (box) {
+    const link = box.querySelector(".video-facade");
+    const id = box.getAttribute("data-youtube-id");
+    if (!link || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+    link.removeAttribute("target");
+    const hint = link.querySelector(".sr-only");
+    if (hint) hint.textContent = "（YouTube）";
+    link.setAttribute("role", "button");
+    link.addEventListener("click", function (event) {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const iframe = document.createElement("iframe");
+      iframe.src = "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&rel=0&cc_load_policy=1";
+      iframe.title = box.getAttribute("data-youtube-title") || "YouTube 影片播放器";
+      iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+      iframe.allowFullscreen = true;
+      iframe.referrerPolicy = "strict-origin-when-cross-origin";
+      box.replaceChildren(iframe);
+      iframe.focus();
+    });
+    link.addEventListener("keydown", function (event) {
+      if (event.key === " ") {
+        event.preventDefault();
+        link.click();
+      }
+    });
+  });
 })();

@@ -84,15 +84,19 @@ content/episodes/ep1/transcript.srt
 複製 `content/episodes/ep0/meta.json` 至 `content/episodes/ep1/meta.json`，並更新以下欄位：
 - `slug`：`ep1`（會成為網址 `/episodes/ep1`；檔案仍輸出為 `ep1.html`，GitHub Pages 會自動對應不帶副檔名的網址）
 - `number`：`EP1`
-- `title`：單集標題（建議包含聽眾會搜尋的核心關鍵字）
+- `title`：單集標題（頁面上的大標題，可以照節目原名）
+- `seo_title`（選填）：搜尋結果與社群分享用的標題，放進大家實際會搜尋的字，例如 `EP2 外籍移工亂抗議？1220 遊行、看護薪資與仲介`。網站會自動接上「｜不是社工的社工」，整串控制在 30 字左右，超過的部分 Google 會截掉。沒填就用「EPn：title」
+- `seo_description`（選填）：搜尋結果下方的摘要，70～100 字，寫成完整句子。沒填就從 `summary` 自動擷取前 100 字內的完整句子
 - `date_published`：`YYYY-MM-DD`
 - `published_at`：實際上架時間，含時區，例如 `2026-12-15T16:00:00+08:00`。上架後 2 小時內，首頁、單集頁與分享頁會顯示「各平台推送上架時間可能有延遲，請至 SoundOn 聲浪收聽」的提示，時間到自動隱藏（由瀏覽器依當下時間判斷，不需重新部署）。沒填時以發布日 00:00 起算
 - `duration` 與 `duration_iso`（例如 `42:15` 與 `PT42M15S`，供 Google `PodcastEpisode` 結構化資料使用）
 - `tags`：3～8 個議題關鍵字標籤
-- `summary`：120～160 字摘要（同時作為 SEO `meta description`）
+- `summary`：120～200 字摘要（顯示在單集頁與結構化資料；搜尋結果摘要另用 `seo_description`）
 - `key_takeaways`：3～5 條本集重點論述
 - `chapters`：依據 SRT 時間軸填入章節起始時間（`HH:MM:SS`）與標題
-- `links`：填入 YouTube、Apple Podcasts、Spotify 或音檔連結
+- `links`：填入 YouTube、Apple Podcasts、Spotify 或音檔連結。填了 `youtube`（`watch?v=` 或 `youtu.be/` 網址）後，單集頁會出現「觀看本集影片」區塊（點擊縮圖才載入 YouTube）並加上 `VideoObject` 結構化資料，Google 搜尋結果比較有機會顯示影片縮圖
+- `references`（選填）：延伸閱讀與資料來源，格式為 `[{ "title": "就業服務法", "url": "https://..." }]`。節目裡引用的數字或法規可以附上出處，會顯示在單集頁的「延伸閱讀與資料來源」
+- `date_modified`（選填）：逐字稿勘誤等上架後修改時填 `YYYY-MM-DD`，sitemap 的 `lastmod` 與結構化資料的 `dateModified` 會跟著更新，提醒搜尋引擎重新抓取
 
 ### 步驟 3：本機建置與預覽
 ```bash
@@ -109,6 +113,10 @@ git push
 ```
 GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完整逐字稿頁、單集分享頁（`/share/<slug>/`）與 `sitemap.xml` 並部署上線。
 
+### 步驟 5：通知搜尋引擎並放上單集網址
+- 部署完成後，到 Google Search Console 用「網址審查」貼上 `https://sw.asdtw.org/episodes/<slug>` 與 `https://sw.asdtw.org/transcripts/<slug>`，各按一次「要求建立索引」。
+- YouTube 影片說明、SoundOn 單集說明（會同步到 Spotify、Apple Podcasts）與社群貼文，放這一集的單集頁網址與逐字稿網址，而不只放首頁。
+
 > 小提示：每集自動生成的專屬分享頁位於 `https://sw.asdtw.org/share/<slug>/`（例如 `https://sw.asdtw.org/share/ep1/`），專為 IG 限動、Threads、LINE 與 Discord 分享設計，內含所有收聽平台按鈕、一鍵複製連結／推薦文案與社群預覽卡片（Open Graph）。
 
 > **社群分享圖會自動產生**：GitHub Actions 部署時會先執行 `scripts/make_og.py`，依 `meta.json` 為每一集產出 1200×630 分享圖（左側封面、右側單集編號、標題與主持人），再由 `build.py` 套用到單集頁、逐字稿頁與分享頁。這一步若失敗不會中斷部署，分享圖會退回方形封面。想在本機先看圖長怎樣，可執行 `python3 scripts/make_og.py ep1`，產出的圖在 `static/assets/og/`。
@@ -121,15 +129,21 @@ GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完�
 - **純靜態 HTML 輸出**：搜尋引擎爬蟲無需執行 JS 即可完整索引每一集逐字稿（長尾關鍵字流量極高）。
 - **完整結構化資料（JSON-LD）**：
   - 首頁：`WebSite` + `PodcastSeries`
-  - 單集頁：`PodcastEpisode` + `BreadcrumbList`
+  - 單集頁：`PodcastEpisode`（含主持人 `Person`、發行單位 `Organization`，有 YouTube 影片時含 `VideoObject`）+ `BreadcrumbList`
+  - 逐字稿頁：`WebPage` + `BreadcrumbList`
   - 單集列表：`CollectionPage` + `BreadcrumbList`
-- **技術 SEO 必備檔**：自動產生 `sitemap.xml`、`robots.txt`、每頁唯一 `<link rel="canonical">`、Open Graph 與 Twitter Card。
+- **技術 SEO 必備檔**：自動產生 `sitemap.xml`、`robots.txt`、每頁唯一 `<link rel="canonical">`、Open Graph 與 Twitter Card。分享頁（`/share/<slug>/`）是 `noindex`，不加 canonical。
+- **搜尋結果標題與摘要**：單集可用 `seo_title`、`seo_description` 另外指定；全站摘要在 `data/site.json` 的 `seo_description`。
+- **robots.txt 與 AI 爬蟲**：一般搜尋引擎與 AI 搜尋型爬蟲（ChatGPT 搜尋、Claude、Perplexity 等，使用者搜尋時引用並附連結）可以爬全站；訓練型 AI 爬蟲（`GPTBot`、`ClaudeBot`、`Google-Extended`、`CCBot` 等）不能爬 `/transcripts/`。清單在 `scripts/build.py` 的 `AI_CRAWLER_USER_AGENTS`。
+- **字型非同步載入**：Google Fonts 不擋首次繪製，載入前先用系統字型。
 
 ### 上線後建議執行：
 1. **註冊 Google Search Console**：驗證 `sw.asdtw.org` 並提交 `https://sw.asdtw.org/sitemap.xml`。
-2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁。
-3. **更新封面與 Icon 流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）與 `og-cover.jpg`（1200px）；若更換 `brand/icon.png`，則重新產出 `apple-touch-icon.png`（180px）與 `favicon.png`（64px）。
-4. **新增串流平台**：目前已在 `data/site.json` 整合 SoundOn、Spotify、KKBOX、YouTube Music、YouTube 與 Discord；未來上架 Apple Podcasts 或填入 RSS Feed 後，更新 `data/site.json` 並推送即自動顯示。
+2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁（有 YouTube 影片的單集應偵測到影片）。
+3. **Bing Webmaster Tools**：從 Google Search Console 匯入網站，Bing 的索引也供 DuckDuckGo 與 ChatGPT 搜尋使用。
+4. **看 GSC「成效」報表**：累積幾週資料後，找曝光高但點閱率低的查詢字，回頭調整該集的 `seo_title`、`seo_description`。
+5. **更新封面與 Icon 流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）與 `og-cover.jpg`（1200px）；若更換 `brand/icon.png`，則重新產出 `apple-touch-icon.png`（180px）與 `favicon.png`（64px）。
+6. **新增串流平台**：目前已在 `data/site.json` 整合 SoundOn、Spotify、KKBOX、YouTube Music、YouTube 與 Discord；未來上架 Apple Podcasts 或填入 RSS Feed 後，更新 `data/site.json` 並推送即自動顯示。
 
 ---
 
