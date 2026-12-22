@@ -53,3 +53,15 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  notify:
+    # 通知 Bing 等支援 IndexNow 的搜尋引擎；失敗不影響已完成的部署
+    runs-on: ubuntu-latest
+    needs: deploy
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Notify IndexNow
+        run: python3 scripts/indexnow.py

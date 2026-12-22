@@ -34,6 +34,7 @@ sw.asdtw.org/
 ├── scripts/
 │   ├── build.py                  # Python 3 靜態產生器（產出所有 HTML、404.html、sitemap.xml、robots.txt、site.webmanifest）
 │   ├── make_og.py                # 產生 1200×630 社群分享圖（部署時自動執行）
+│   ├── indexnow.py               # 部署後通知 Bing 等搜尋引擎有哪些網頁更新（部署時自動執行）
 │   ├── serve.py                  # 本機預覽伺服器（模擬 GitHub Pages，支援不帶 .html 的網址）
 │   └── make_images.py            # 產生封面／標誌的 WebP 與多尺寸版本（需 Pillow，本機手動執行）
 ├── .github/
@@ -91,14 +92,16 @@ content/episodes/ep1/transcript.srt
 - `seo_description`（選填）：搜尋結果下方的摘要，70～100 字，寫成完整句子。沒填就從 `summary` 自動擷取前 100 字內的完整句子
 - `date_published`：`YYYY-MM-DD`
 - `published_at`：實際上架時間，含時區，例如 `2026-12-15T16:00:00+08:00`。上架後 2 小時內，首頁、單集頁與分享頁會顯示「各平台推送上架時間可能有延遲，請至 SoundOn 聲浪收聽」的提示，時間到自動隱藏（由瀏覽器依當下時間判斷，不需重新部署）。沒填時以發布日 00:00 起算
-- `duration` 與 `duration_iso`（例如 `42:15` 與 `PT42M15S`，供 Google `PodcastEpisode` 結構化資料使用）
+- `duration` 與 `duration_iso`（例如 `42:15` 與 `PT42M15S`，供 `PodcastEpisode` 結構化資料使用）
 - `tags`：3～8 個議題關鍵字標籤
 - `summary`：120～200 字摘要（顯示在單集頁與結構化資料；搜尋結果摘要另用 `seo_description`）
 - `key_takeaways`：3～5 條本集重點論述
-- `chapters`：依據 SRT 時間軸填入章節起始時間（`HH:MM:SS`）與標題。頁面與分享圖上的「A→B」線會自動產生：略過標題以「開場」「結尾」起頭的章節後，第一章是 A、最後一章是 B，所以這兩章的標題值得取得清楚一點
-- `links`：填入 YouTube、Apple Podcasts、Spotify 或音檔連結。還沒填的平台會先連到節目頁，頁面會自動註明「本集連結還沒補上」，補上後註記就消失。填了 `youtube`（`watch?v=` 或 `youtu.be/` 網址）後，單集頁會出現「觀看本集影片」區塊（點擊縮圖才載入 YouTube）並加上 `VideoObject` 結構化資料，Google 搜尋結果比較有機會顯示影片縮圖
+- `chapters`：依據 SRT 時間軸填入章節起始時間（`HH:MM:SS`）與標題。頁面與分享圖上的「A→B」線會自動產生：略過標題以「開場」「結尾」起頭的章節後，第一章是 A、最後一章是 B，所以這兩章的標題值得取得清楚一點。每章可加 `summary`（選填，60～100 字），會顯示在單集頁的章節標題下方，讓讀者和搜尋引擎不必讀完逐字稿就知道這一章談什麼
+- `links`：填入 YouTube、Apple Podcasts、Spotify 或音檔連結。還沒填的平台會先連到節目頁，頁面會自動註明「本集連結還沒補上」，補上後註記就消失。填了 `youtube`（`watch?v=` 或 `youtu.be/` 網址）後，單集頁會出現「觀看本集影片」區塊（點擊縮圖才載入 YouTube）並加上 `VideoObject` 結構化資料。Google 要求影片是頁面主體、不必點擊就載入，才會在搜尋結果顯示影片縮圖，單集頁不符合，所以不要期待縮圖
 - `references`（選填）：延伸閱讀與資料來源，格式為 `[{ "title": "就業服務法", "url": "https://..." }]`。節目裡引用的數字或法規可以附上出處，會顯示在單集頁的「延伸閱讀與資料來源」
-- `date_modified`（選填）：逐字稿勘誤等上架後修改時填 `YYYY-MM-DD`，sitemap 的 `lastmod` 與結構化資料的 `dateModified` 會跟著更新，提醒搜尋引擎重新抓取
+- `updates`（選填）：上架後的後續發展或更正，格式為 `[{ "date": "2026-12-22", "text": "……", "source": "中央社報導", "url": "https://..." }]`，會顯示在單集頁的「上架後更新」
+- `date_modified`（選填）：單集頁內容（摘要、重點、章節摘要、更新、資料來源）修改時填 `YYYY-MM-DD`，sitemap 的 `lastmod` 與結構化資料的 `dateModified` 會跟著更新
+- `transcript_modified`（選填）：逐字稿勘誤時填 `YYYY-MM-DD`，只影響逐字稿頁
 
 ### 步驟 3：本機建置與預覽
 ```bash
@@ -135,13 +138,16 @@ GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完�
   - 逐字稿頁：`WebPage` + `BreadcrumbList`
   - 單集列表：`CollectionPage` + `BreadcrumbList`
 - **技術 SEO 必備檔**：自動產生 `sitemap.xml`、`robots.txt`、每頁唯一 `<link rel="canonical">`、Open Graph 與 Twitter Card。分享頁（`/share/<slug>/`）是 `noindex`，不加 canonical。
-- **搜尋結果標題與摘要**：單集可用 `seo_title`、`seo_description` 另外指定；全站摘要在 `data/site.json` 的 `seo_description`。
+- **搜尋結果標題與摘要**：單集可用 `seo_title`、`seo_description` 另外指定；首頁標題與摘要在 `data/site.json` 的 `seo_title`、`seo_description`，關於頁摘要在 `about_seo_description`。
+- **sitemap 的更新日**：Google 只採信準確的 `lastmod`。改了首頁、單集列表、關於頁或網站導覽頁的內容時，更新 `data/site.json` 的 `pages_modified`；單集與逐字稿頁看各集的 `date_modified`、`transcript_modified`。
+- **IndexNow**：部署後 GitHub Actions 會執行 `scripts/indexnow.py`，把最近兩天有更新的網址通知 Bing 等搜尋引擎（Google 不支援）。金鑰是 `data/site.json` 的 `indexnow_key`，依規定要公開在網站根目錄，不是機密。
+- **大圖預覽**：可收錄的頁面都有 `max-image-preview:large`，符合 Google Discover 顯示大圖的條件。
 - **robots.txt 與 AI 爬蟲**：一般搜尋引擎與 AI 搜尋型爬蟲（ChatGPT 搜尋、Claude、Perplexity 等，使用者搜尋時引用並附連結）可以爬全站；訓練型 AI 爬蟲（`GPTBot`、`ClaudeBot`、`Google-Extended`、`CCBot` 等）不能爬 `/transcripts/`。清單在 `scripts/build.py` 的 `AI_CRAWLER_USER_AGENTS`。
 - **字型非同步載入**：Google Fonts 不擋首次繪製，載入前先用系統字型。
 
 ### 上線後建議執行：
 1. **註冊 Google Search Console**：驗證 `sw.asdtw.org` 並提交 `https://sw.asdtw.org/sitemap.xml`。
-2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁（有 YouTube 影片的單集應偵測到影片）。
+2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁（有 YouTube 影片的單集應偵測到影片）。Google 沒有 Podcast 的複合式搜尋結果，`PodcastEpisode` 不會被列為可用項目是正常的。
 3. **Bing Webmaster Tools**：從 Google Search Console 匯入網站，Bing 的索引也供 DuckDuckGo 與 ChatGPT 搜尋使用。
 4. **看 GSC「成效」報表**：累積幾週資料後，找曝光高但點閱率低的查詢字，回頭調整該集的 `seo_title`、`seo_description`。
 5. **更新封面與 Icon 流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）與 `og-cover.jpg`（1200px），再執行 `scripts/make_images.py`（主持人肖像的裁切座標寫在該檔的 `PORTRAITS`，構圖不同時要一併調整）；若更換 `brand/icon.png`，則重新產出 `apple-touch-icon.png`（180px）與 `favicon.png`（64px）。

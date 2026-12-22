@@ -344,8 +344,13 @@ def episode_seo_title(site: dict[str, Any], ep: dict[str, Any]) -> str:
 
 
 def episode_modified_date(ep: dict[str, Any]) -> str:
-    """逐字稿勘誤等更新後的日期（meta.json 的 date_modified），沒填就是發布日。"""
+    """單集頁內容更新的日期（meta.json 的 date_modified），沒填就是發布日。"""
     return ep.get("date_modified") or ep["date_published"]
+
+
+def transcript_modified_date(ep: dict[str, Any]) -> str:
+    """逐字稿勘誤的日期（meta.json 的 transcript_modified），沒填就是發布日。"""
+    return ep.get("transcript_modified") or ep["date_published"]
 
 
 def hosts_json_ld(site: dict[str, Any], ep: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -360,8 +365,27 @@ def hosts_json_ld(site: dict[str, Any], ep: dict[str, Any] | None = None) -> lis
             person["url"] = h["website"]
         if h.get("same_as"):
             person["sameAs"] = h["same_as"]
+        if h.get("focus"):
+            person["knowsAbout"] = h["focus"]
         people.append(person)
     return people
+
+
+def series_json_ld(site: dict[str, Any]) -> dict[str, Any]:
+    """節目的 schema.org PodcastSeries（首頁與關於頁共用）。"""
+    publisher = publisher_json_ld(site)
+    return {
+        "@type": "PodcastSeries",
+        "name": site["site_name"],
+        "description": site["description"],
+        "url": site["base_url"],
+        "image": f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg",
+        "inLanguage": site["language"],
+        "author": hosts_json_ld(site),
+        **({"publisher": publisher} if publisher else {}),
+        "sameAs": [item["url"] for _, item in get_podcast_platforms(site)] + [site["links"]["discord"]["url"]],
+        **({"webFeed": rss_url(site)} if rss_url(site) else {}),
+    }
 
 
 def publisher_json_ld(site: dict[str, Any]) -> dict[str, Any] | None:
@@ -497,11 +521,21 @@ def render_argument_line(ep: dict[str, Any]) -> str:
           </div>"""
 
 
-def render_chapter_stops(chapter_groups: list[dict[str, Any]], href_prefix: str = "") -> str:
-    """章節清單：每章一個連結，data-ch 對應 A→B 線上的同一段。"""
+def render_chapter_stops(
+    chapter_groups: list[dict[str, Any]],
+    href_prefix: str = "",
+    summaries: dict[str, str] | None = None,
+) -> str:
+    """章節清單：每章一個連結，data-ch 對應 A→B 線上的同一段。給 summaries 時在章節下方附上摘要。"""
+    summaries = summaries or {}
+
+    def note(ch: dict[str, Any]) -> str:
+        text = summaries.get(ch["id"])
+        return f'<p class="stop-note">{esc(text)}</p>' if text else ""
+
     return "".join(
         f"""
-              <li data-ch="{esc(ch['id'])}"><a href="{href_prefix}#{esc(ch['id'])}"><span class="chapter-time">{esc(ch['start'])}</span> <span>{esc(ch['title'])}</span></a></li>"""
+              <li data-ch="{esc(ch['id'])}"><a href="{href_prefix}#{esc(ch['id'])}"><span class="chapter-time">{esc(ch['start'])}</span> <span>{esc(ch['title'])}</span></a>{note(ch)}</li>"""
         for ch in chapter_groups
     )
 
@@ -601,9 +635,10 @@ def render_head(
     """所有頁面共用的 <head>（一般頁面與獨立版型的分享頁都由這裡產生）。"""
     og_image, og_alt = og_image_for(site, og_episode)
     og_height = 1200 if og_image.endswith("og-cover.jpg") else 630
-    robots_tag = (
-        f'\n  <meta name="robots" content="{esc(robots_meta)}">' if robots_meta else ""
-    )
+    # 可收錄的頁面都允許搜尋結果與 Google Discover 顯示大張預覽圖
+    if "noindex" not in (robots_meta or ""):
+        robots_meta = ", ".join(filter(None, [robots_meta, "max-image-preview:large"]))
+    robots_tag = f'\n  <meta name="robots" content="{esc(robots_meta)}">'
     published_tag = (
         f'\n  <meta property="article:published_time" content="{esc(published_time)}">'
         if published_time
@@ -977,24 +1012,13 @@ def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str
             "description": site["description"],
             "inLanguage": site["language"],
         },
-        {
-            "@context": "https://schema.org",
-            "@type": "PodcastSeries",
-            "name": site["site_name"],
-            "description": site["description"],
-            "url": site["base_url"],
-            "image": f"{site['base_url'].rstrip('/')}/assets/og-cover.jpg",
-            "inLanguage": site["language"],
-            "author": hosts_json_ld(site),
-            **({"publisher": publisher_json_ld(site)} if publisher_json_ld(site) else {}),
-            "sameAs": [item["url"] for _, item in get_podcast_platforms(site)] + [dc["url"]],
-            **({"webFeed": rss_url(site)} if rss_url(site) else {}),
-        },
+        {"@context": "https://schema.org", **series_json_ld(site)},
     ]
 
     return render_base_html(
         site=site,
         page_title=site["site_name"],
+        full_title=site.get("seo_title"),
         description=site_seo_description(site),
         canonical_path="/",
         current_nav="home",
@@ -1096,6 +1120,28 @@ def render_youtube_facade(ep: dict[str, Any]) -> str:
           </div>
         </section>"""
 
+def render_updates(ep: dict[str, Any]) -> str:
+    """單集頁「上架後更新」：meta.json 的 updates（[{date, text, url?, source?}]），放後續發展與更正，沒填就不顯示。"""
+    updates = [u for u in ep.get("updates") or [] if u.get("date") and u.get("text")]
+    if not updates:
+        return ""
+
+    def source(u: dict[str, Any]) -> str:
+        if not (u.get("url") and u.get("source")):
+            return ""
+        return f'（{external_link(u["url"], u["source"])}）'
+
+    items = "".join(
+        f'<li><time datetime="{esc(u["date"])}">{esc(u["date"])}</time>：{esc(u["text"])}{source(u)}</li>'
+        for u in updates
+    )
+    return f"""
+        <section class="part" aria-labelledby="updates-heading">
+          <h2 id="updates-heading">上架後更新</h2>
+          <ul>{items}</ul>
+        </section>"""
+
+
 def render_references(ep: dict[str, Any]) -> str:
     """單集頁「延伸閱讀與資料來源」：meta.json 的 references（[{title, url}]），沒填就不顯示。"""
     refs = [r for r in ep.get("references") or [] if r.get("title") and r.get("url")]
@@ -1128,6 +1174,7 @@ def build_episode_detail_page(
         </section>"""
 
     transcript_rel_url = f"../transcripts/{esc(ep['slug'])}"
+    chapter_summaries = {c["id"]: c["summary"] for c in ep.get("chapters", []) if c.get("summary")}
     main_html = f"""
       <article>
         <header class="field title-band">
@@ -1159,11 +1206,12 @@ def build_episode_detail_page(
           <h2 id="takeaways-heading">本集重點</h2>
           <ul class="takeaways">{takeaways_html}</ul>
         </section>
+        {render_updates(ep)}
         <section class="part part-wide" aria-labelledby="chapters-heading" data-ab>
           <div class="head-row"><h2 id="chapters-heading">章節與逐字稿</h2><a href="{transcript_rel_url}" class="more">從頭讀完整逐字稿</a></div>
           {render_argument_line(ep)}
           <nav aria-label="本集章節目錄（連結至完整逐字稿）">
-            <ol class="stops">{render_chapter_stops(chapter_groups, transcript_rel_url)}
+            <ol class="stops">{render_chapter_stops(chapter_groups, transcript_rel_url, chapter_summaries)}
             </ol>
           </nav>
         </section>
@@ -1224,8 +1272,8 @@ def build_episode_detail_page(
             ],
             "uploadDate": published_iso,
             "duration": ep["duration_iso"],
+            # Google 規定 contentUrl 必須是影片檔本身，不能填觀看頁，所以只給播放器網址
             "embedUrl": f"https://www.youtube-nocookie.com/embed/{video_id}",
-            "contentUrl": f"https://www.youtube.com/watch?v={video_id}",
             "inLanguage": site["language"],
         }
     json_ld = [
@@ -1369,7 +1417,7 @@ def build_episode_transcript_page(
             "name": f"{ep['number']}：{ep['title']} 完整逐字稿",
             "description": transcript_description(site, ep),
             "url": transcript_url,
-            **({"dateModified": ep["date_modified"]} if ep.get("date_modified") else {}),
+            **({"dateModified": ep["transcript_modified"]} if ep.get("transcript_modified") else {}),
             "inLanguage": site["language"],
             "isPartOf": {
                 "@type": "PodcastEpisode",
@@ -1541,6 +1589,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 
 def build_about_page(site: dict[str, Any]) -> str:
     dc = site["links"]["discord"]
+    about_description = site.get("about_seo_description") or site_seo_description(site)
     host_sections = "".join(
         f"""
           <article class="about-host about-{esc(h['id'])}">
@@ -1604,14 +1653,16 @@ def build_about_page(site: dict[str, Any]) -> str:
             "@type": "AboutPage",
             "name": f"關於我們｜{site['site_name']}",
             "url": f"{site['base_url']}/about",
-            "description": site["description"],
+            "description": about_description,
+            "inLanguage": site["language"],
+            "mainEntity": series_json_ld(site),
         }
     ]
 
     return render_base_html(
         site=site,
         page_title="關於我們",
-        description=site_seo_description(site),
+        description=about_description,
         canonical_path="/about",
         current_nav="about",
         root_prefix="",
@@ -1808,29 +1859,26 @@ def build_web_manifest(site: dict[str, Any]) -> str:
 
 def build_sitemap_xml(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
     base = site["base_url"].rstrip("/")
-    # 以最新一集的發布日當作列表類頁面的更新日，避免每次部署都改動 lastmod
-    latest = max(
-        (episode_modified_date(ep) for ep in episodes),
-        default=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-    )
+    # Google 只採信準確的 lastmod，所以各頁用自己的更新日：列表類頁面取最新一集與
+    # site.json 的 pages_modified 較晚者，其他頁面只看 pages_modified（沒填就不輸出 lastmod）
+    pages = site.get("pages_modified") or {}
+    dates = [episode_modified_date(ep) for ep in episodes]
     urls = [
-        (f"{base}/", latest, "1.0"),
-        (f"{base}/episodes/", latest, "0.9"),
-        (f"{base}/about", latest, "0.7"),
-        (f"{base}/accessibility", latest, "0.5"),
+        (f"{base}/", max(dates + [pages.get("home", "")], default="")),
+        (f"{base}/episodes/", max(dates + [pages.get("episodes", "")], default="")),
+        (f"{base}/about", pages.get("about", "")),
+        (f"{base}/accessibility", pages.get("accessibility", "")),
     ]
     for ep in episodes:
-        modified = episode_modified_date(ep)
-        urls.append((f"{base}/episodes/{ep['slug']}", modified, "0.9"))
-        urls.append((f"{base}/transcripts/{ep['slug']}", modified, "0.8"))
+        urls.append((f"{base}/episodes/{ep['slug']}", episode_modified_date(ep)))
+        urls.append((f"{base}/transcripts/{ep['slug']}", transcript_modified_date(ep)))
 
     entries = "\n".join(
         f"""  <url>
-    <loc>{esc(loc)}</loc>
-    <lastmod>{esc(lastmod)}</lastmod>
-    <priority>{priority}</priority>
+    <loc>{esc(loc)}</loc>{f'''
+    <lastmod>{esc(lastmod)}</lastmod>''' if lastmod else ''}
   </url>"""
-        for loc, lastmod, priority in urls
+        for loc, lastmod in urls
     )
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -1963,6 +2011,10 @@ def build_site(out_dir: Path) -> None:
         build_robots_txt(site),
         encoding="utf-8",
     )
+    # IndexNow 的驗證檔：內容就是金鑰本身，依規定公開放在網站根目錄
+    if site.get("indexnow_key"):
+        key = site["indexnow_key"]
+        (out_dir / f"{key}.txt").write_text(key, encoding="utf-8")
     if site.get("domain"):
         (out_dir / "CNAME").write_text(f"{site['domain']}\n", encoding="utf-8")
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")

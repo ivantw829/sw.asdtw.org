@@ -824,6 +824,24 @@ main > .accesskey {
   background: var(--fg);
 }
 
+.stops li:has(.stop-note) a {
+  font-weight: 700;
+}
+
+.stop-note {
+  padding: 0 0.5rem 0.75rem 2rem;
+  color: var(--fg2);
+  font-size: 1rem;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+@media (min-width: 40rem) {
+  .stop-note {
+    padding-left: 7.5rem;
+  }
+}
+
 /* --- 7. 首頁各段 ---------------------------------------------------------- */
 .latest .ep-no {
   margin-top: 1.5rem;
