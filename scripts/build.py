@@ -388,32 +388,22 @@ def render_episode_pager(
         return ""
     suffix = "逐字稿" if transcript else ""
     items = []
-    if older:
-        items.append(
-            f'''<li class="pager-prev"><a href="{esc(older['slug'])}">'''
-            f'''<span class="pager-label"><span aria-hidden="true">← </span>上一集{suffix}</span>'''
-            f'''<span class="pager-title">{esc(older['number'])}：{esc(older['title'])}</span></a></li>'''
-        )
-    if newer:
-        items.append(
-            f'''<li class="pager-next"><a href="{esc(newer['slug'])}">'''
-            f'''<span class="pager-label">下一集{suffix}<span aria-hidden="true"> →</span></span>'''
-            f'''<span class="pager-title">{esc(newer['number'])}：{esc(newer['title'])}</span></a></li>'''
-        )
+    for other, css, label in ((older, "prev", f"上一集{suffix}"), (newer, "next", f"下一集{suffix}")):
+        if other:
+            items.append(
+                f'''<li class="pager-{css}"><a href="{esc(other['slug'])}"><span>{label}</span>'''
+                f'''<strong><b class="ep-no">{esc(other['number'])}</b> {esc(other['title'])}</strong></a></li>'''
+            )
     return f"""
-        <nav class="episode-pager" aria-label="上一集與下一集">
-          <ul>
-            {''.join(items)}
-          </ul>
-        </nav>"""
-
+      <nav class="pager" aria-label="上一集與下一集">
+        <ul>{''.join(items)}</ul>
+      </nav>"""
 
 def render_host_website_button(host: dict[str, Any]) -> str:
     website = host.get("website")
     if not website:
         return ""
-    label = f"造訪 {host['name']} 個人網站"
-    return f'<p class="host-website-wrap">{external_link(website, label, "host-website-link")}</p>'
+    return f'<p>{external_link(website, f"造訪 {host['name']} 個人網站", "more")}</p>'
 
 
 COVER_ALT = (
@@ -423,8 +413,8 @@ COVER_ALT = (
 
 
 HEAD_VIEWPORT_META = """<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#faf8f2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e1526" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3e5bd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151a2e" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
   <meta name="format-detection" content="telephone=no">
   <script>
@@ -444,18 +434,120 @@ HEAD_VIEWPORT_META = """<meta name="viewport" content="width=device-width, initi
     })();
   </script>"""
 
-# 字級與深淺主題工具列：手機收合為「顯示設定」按鈕，桌機（有 JS 時）直接展開
-A11Y_PANEL_HTML = """<details class="a11y-panel">
-        <summary class="tool-btn a11y-summary"><span aria-hidden="true">Aa</span> 顯示設定</summary>
-        <div class="a11y-toolbar" role="region" aria-label="閱讀顯示設定">
-          <div class="a11y-group" role="group" aria-label="字體大小設定">
-            <button type="button" class="tool-btn" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
-            <button type="button" class="tool-btn" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
-            <button type="button" class="tool-btn" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
+# 字級與深淺主題：所有尺寸都收在頁首的「Aa」面板（未執行 JavaScript 時由 CSS 隱藏）
+DISPLAY_PANEL_HTML = """<details class="display">
+        <summary><span aria-hidden="true">Aa</span><span class="sr-only">顯示設定（字級與深色模式）</span></summary>
+        <div class="display-menu">
+          <div class="display-sizes" role="group" aria-label="字體大小">
+            <button type="button" data-font-scale="1" aria-pressed="true" aria-label="標準字體">標準</button>
+            <button type="button" data-font-scale="1.15" aria-pressed="false" aria-label="偏大字體">大</button>
+            <button type="button" data-font-scale="1.3" aria-pressed="false" aria-label="特大字體">特大</button>
           </div>
-          <button type="button" class="tool-btn" id="theme-toggle" aria-pressed="false">深色模式</button>
+          <button type="button" id="theme-toggle" aria-pressed="false">深色模式</button>
         </div>
       </details>"""
+
+
+def accesskey_anchor(key: str, title: str) -> str:
+    """台灣無障礙標章慣例的定位點（:::）：U 上方、C 中央、Z 下方。"""
+    return f'<a href="#A{key}" id="A{key}" accesskey="{key}" title="{title}" class="accesskey">:::</a>'
+
+
+def phrases(text: str) -> str:
+    """大標在頓號、逗號後換行，不把詞拆開。"""
+    parts = re.findall(r"[^、，]+[、，]?", text)
+    return "".join(f'<span class="ph">{esc(p)}</span>' for p in parts)
+
+
+def host_portrait(root_prefix: str, host_id: str, css_class: str, *, lazy: bool = True) -> str:
+    """主持人肖像（由 make_images.py 從節目封面裁出）。旁邊一定有姓名文字，所以是裝飾圖。"""
+    height = {"mawei": 1279, "yifan": 1233}[host_id]
+    a = f"{root_prefix}assets/host-{host_id}"
+    loading = 'loading="lazy"' if lazy else 'fetchpriority="high"'
+    return (
+        f'<picture class="{css_class}"><source type="image/webp" srcset="{a}.webp">'
+        f'<img src="{a}.png" alt="" width="1000" height="{height}" {loading} decoding="async"></picture>'
+    )
+
+
+def chapter_spans(ep: dict[str, Any]) -> list[dict[str, Any]]:
+    """各章的起點與長度（秒），由 meta.json 的 chapters 與 duration 算出。"""
+    chapters = sorted(
+        ({**ch, "sec": parse_timestamp_to_seconds(ch["start"])} for ch in ep.get("chapters", [])),
+        key=lambda ch: ch["sec"],
+    )
+    total = parse_timestamp_to_seconds(ep["duration"])
+    ends = [ch["sec"] for ch in chapters[1:]] + [total]
+    return [{**ch, "length": max(1, int(end - ch["sec"]))} for ch, end in zip(chapters, ends)]
+
+
+def render_argument_line(ep: dict[str, Any]) -> str:
+    """「從 A 想到 B」：略過開場與結尾，第一章是 A、最後一章是 B，中間每段長度等於實際時間比例。
+    線條只是圖示（最短的章節不到 2%，不適合點選），可操作的連結在章節清單裡。"""
+    spans = [ch for ch in chapter_spans(ep) if not ch["title"].startswith(("開場", "結尾"))]
+    if len(spans) < 2:
+        return ""
+    segments = "".join(
+        f'<i style="flex-grow:{ch["length"]}" data-ch="{esc(ch["id"])}"></i>' for ch in spans
+    )
+    return f"""
+          <div class="ab">
+            <div class="ab-line" aria-hidden="true"><b>A</b><span>{segments}</span><b>B</b></div>
+            <p class="ab-ends"><span><span class="sr-only">從「</span>{esc(spans[0]['title'])}</span> <span><span class="sr-only">」想到「</span>{esc(spans[-1]['title'])}<span class="sr-only">」</span></span></p>
+          </div>"""
+
+
+def render_chapter_stops(chapter_groups: list[dict[str, Any]], href_prefix: str = "") -> str:
+    """章節清單：每章一個連結，data-ch 對應 A→B 線上的同一段。"""
+    return "".join(
+        f"""
+              <li data-ch="{esc(ch['id'])}"><a href="{href_prefix}#{esc(ch['id'])}"><span class="chapter-time">{esc(ch['start'])}</span> <span>{esc(ch['title'])}</span></a></li>"""
+        for ch in chapter_groups
+    )
+
+
+def render_tags(ep: dict[str, Any]) -> str:
+    items = "".join(f"<li>{esc(t)}</li>" for t in ep.get("tags", []))
+    return f'<ul class="tags" aria-label="單集主題標籤">{items}</ul>'
+
+
+def render_episode_facts(ep: dict[str, Any]) -> str:
+    return (
+        f'<p class="facts"><time datetime="{esc(ep["date_published"])}">{esc(ep["date_published"])}</time> '
+        f'<span>片長 {esc(ep["duration"])}</span> <span>主持：{esc("、".join(ep["hosts"]))}</span></p>'
+    )
+
+
+def render_platform_links(site: dict[str, Any], ep: dict[str, Any] | None = None) -> str:
+    """收聽平台清單：單集頁連到該集，首頁與關於頁連到節目。"""
+    items = []
+    for key, item in get_podcast_platforms(site):
+        url = ((ep or {}).get("links") or {}).get(key) or item["url"]
+        note = "<small>有 CC 字幕</small>" if item.get("has_cc") else ""
+        items.append(
+            f'<li><a href="{esc(url)}" target="_blank" rel="noopener noreferrer">'
+            f'<span>{esc(item["label"])}</span>{note}<span class="arrow" aria-hidden="true">↗</span>'
+            f'<span class="sr-only">（另開新視窗）</span></a></li>'
+        )
+    return f'<ul class="platforms">{"".join(items)}</ul>'
+
+
+def missing_links_note(site: dict[str, Any], ep: dict[str, Any]) -> str:
+    """單集還沒有專屬連結的平台會退回節目頁，明白告訴聽眾。"""
+    platforms = get_podcast_platforms(site)
+    missing = [item["label"] for key, item in platforms if not (ep.get("links") or {}).get(key)]
+    if not missing:
+        return ""
+    who = "各平台" if len(missing) == len(platforms) else "、".join(missing)
+    return f'<p class="note">{esc(who)}的本集連結還沒補上，目前會先開啟節目頁，請在裡面找 {esc(ep["number"])}。</p>'
+
+
+def render_breadcrumb(items: list[tuple[str, str]], current: str) -> str:
+    links = "".join(f'<li><a href="{href}">{esc(label)}</a></li>' for href, label in items)
+    return (
+        f'<nav class="crumbs" aria-label="目前位置"><ol>{links}'
+        f'<li aria-current="page">{esc(current)}</li></ol></nav>'
+    )
 
 
 def og_image_for(site: dict[str, Any], ep: dict[str, Any] | None = None) -> tuple[str, str]:
@@ -463,13 +555,13 @@ def og_image_for(site: dict[str, Any], ep: dict[str, Any] | None = None) -> tupl
     base = site["base_url"].rstrip("/")
     if ep and (STATIC_DIR / "assets" / "og" / f"{ep['slug']}.jpg").exists():
         alt = (
-            f"《{site['site_name']}》{ep['number']}「{ep['title']}」分享圖：左側為節目封面，"
-            f"右側深藍底寫有單集編號、標題、主持人與 {site['domain']}"
+            f"《{site['site_name']}》{ep['number']}「{ep['title']}」分享圖：淺黃底深藍大字寫有單集編號與標題，"
+            f"下方深藍色塊以一條線標出本集從哪個話題談到哪個話題，並附上 {site['domain']}"
         )
         return f"{base}/assets/og/{ep['slug']}.jpg", alt
     if (STATIC_DIR / "assets" / "og" / "site.jpg").exists():
         alt = (
-            f"《{site['site_name']}》Podcast 分享圖：左側為節目封面，右側深藍底寫有節目名稱、"
+            f"《{site['site_name']}》Podcast 分享圖：淺黃底，左右為兩位主持人肖像插畫，中間寫有節目名稱、"
             f"「{site['tagline']}」與 {site['domain']}"
         )
         return f"{base}/assets/og/site.jpg", alt
@@ -477,9 +569,17 @@ def og_image_for(site: dict[str, Any], ep: dict[str, Any] | None = None) -> tupl
 
 
 GOOGLE_FONTS_CSS = (
-    "https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700"
-    "&amp;family=Noto+Serif+TC:wght@700&amp;display=swap"
+    "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800"
+    "&amp;family=Noto+Sans+TC:wght@400;700;900&amp;display=swap"
 )
+
+
+def title_font_css(site: dict[str, Any]) -> str:
+    """節目名大標用的襯線體。只取節目名用到的幾個字，檔案只有幾 KB。"""
+    return (
+        "https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900"
+        f"&amp;text={quote(''.join(sorted(set(site['site_name']))))}&amp;display=swap"
+    )
 
 
 def render_head(
@@ -557,7 +657,8 @@ def render_head(
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" as="style" href="{GOOGLE_FONTS_CSS}" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="{GOOGLE_FONTS_CSS}"></noscript>
+  <link rel="preload" as="style" href="{title_font_css(site)}" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="{GOOGLE_FONTS_CSS}"><link rel="stylesheet" href="{title_font_css(site)}"></noscript>
   <link rel="stylesheet" href="{root_prefix}assets/style.css{asset_version('style.css')}">
 
   <!-- 結構化資料 (JSON-LD) -->
@@ -607,10 +708,9 @@ def render_base_html(
     )
 
     nav_items = [
-        ("home", home_href(root_prefix), "首頁"),
-        ("episodes", f"{root_prefix}episodes/", "單集列表"),
-        ("about", f"{root_prefix}about", "關於我們"),
-        ("accessibility", f"{root_prefix}accessibility", "網站導覽與無障礙"),
+        ("episodes", f"{root_prefix}episodes/", "單集"),
+        ("about", f"{root_prefix}about", "關於"),
+        ("accessibility", f"{root_prefix}accessibility", "網站導覽"),
     ]
     nav_links = []
     for key, href, label in nav_items:
@@ -618,116 +718,24 @@ def render_base_html(
         current_value = "true" if nav_is_child else "page"
         current_attr = f' aria-current="{current_value}"' if key == current_nav else ""
         nav_links.append(f'<li><a href="{href}"{current_attr}>{label}</a></li>')
-    nav_html = "\n          ".join(nav_links)
-
-    dc = site["links"]["discord"]
-    year = datetime.now(timezone.utc).year
-    feed = rss_url(site)
-    footer_rss_item = (
-        f"\n            <li>{external_link(feed, '訂閱 Podcast RSS')}</li>" if feed else ""
-    )
-    footer_listen_items = "\n            ".join(
-        f"<li>{external_link(item['url'], item['label'])}</li>"
-        for _, item in get_podcast_platforms(site)
-    ) + footer_rss_item + f"\n            <li>{external_link(dc['url'], dc['label'] + '（歡迎一起聊天）')}</li>"
-
-    powered_by = site.get("powered_by")
-    powered_by_html = ""
-    if powered_by and powered_by.get("url"):
-        pb_label = powered_by.get("label", "Powered by")
-        pb_name = powered_by.get("name", "")
-        pb_alt = powered_by.get("alt") or pb_name
-        pb_logo = powered_by.get("logo")
-        if pb_logo:
-            pb_webp = powered_by.get("logo_webp")
-            pb_source = (
-                f'<source type="image/webp" srcset="{root_prefix}{esc(pb_webp)}">'
-                if pb_webp
-                else ""
-            )
-            pb_inner = (
-                f"<picture>{pb_source}"
-                f'<img src="{root_prefix}{esc(pb_logo)}" alt="{esc(pb_alt)}" '
-                f'width="220" height="55" loading="lazy" decoding="async"></picture>'
-            )
-        else:
-            pb_inner = f"<span>{esc(pb_name)}</span>"
-        powered_by_html = (
-            '\n          <div class="footer-powered">'
-            f'\n            <span class="footer-powered-label">{esc(pb_label)}</span>'
-            f'\n            <a href="{esc(powered_by["url"])}" class="footer-powered-link" '
-            'target="_blank" rel="noopener noreferrer">'
-            f"\n              {pb_inner}"
-            '\n              <span class="sr-only">（另開新視窗）</span>'
-            "\n            </a>"
-            "\n          </div>"
-        )
+    nav_html = f"""
+      <nav class="main-nav" aria-label="主導覽列">
+        <ul>
+          {"".join(nav_links)}
+        </ul>
+      </nav>"""
 
     return f"""<!DOCTYPE html>
 <html lang="{esc(site['language'])}">
 {head_html}
 <body>
   <a href="#main-content" class="skip-link">跳到主要內容</a>
-
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand-group">
-        <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
-        <a href="{home_href(root_prefix)}" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
-      </div>
-
-      {A11Y_PANEL_HTML}
-
-      <nav class="main-nav" aria-label="主導覽列">
-        <ul>
-          {nav_html}
-        </ul>
-      </nav>
-    </div>
-  </header>
-
+{render_site_header(site, root_prefix, nav_html, is_home=current_nav == "home")}
   <main id="main-content" tabindex="-1">
-    <div class="container">
-      <div class="content-anchor-bar">
-        <a href="#AC" id="AC" accesskey="C" title="中央主要內容區塊" class="accesskey">:::</a>
-      </div>
-      {main_html}
-    </div>
+    {accesskey_anchor("C", "中央主要內容區塊")}
+    {main_html}
   </main>
-
-  <footer class="site-footer">
-    <div class="container">
-      <div style="margin-bottom: 1rem;">
-        <a href="#AZ" id="AZ" accesskey="Z" title="下方功能區塊" class="accesskey">:::</a>
-      </div>
-      <div class="footer-grid">
-        <div>
-          <h2 class="footer-heading">{esc(site['site_name'])}</h2>
-          <p>{esc(site['tagline'])}<br>{esc(site['subtitle'])}</p>
-        </div>
-        <div>
-          <h2 class="footer-heading">收聽與社群</h2>
-          <ul class="footer-links">
-            {footer_listen_items}
-          </ul>
-        </div>
-        <div>
-          <h2 class="footer-heading">網站資訊</h2>
-          <ul class="footer-links">
-            <li><a href="{root_prefix}episodes/">所有單集與逐字稿</a></li>
-            <li><a href="{root_prefix}about">關於主持人與節目理念</a></li>
-            <li><a href="{root_prefix}accessibility">網站導覽與無障礙 2.1 AA 宣告</a></li>
-            <li><a href="{root_prefix}sitemap.xml">XML Sitemap</a></li>
-          </ul>{powered_by_html}
-        </div>
-      </div>
-      <div class="footer-bottom">
-        <span>© {year} {esc(site['site_name'])} Podcast. 保留所有權利。</span>
-        <span>本網站依無障礙網頁開發規範 2.1 版 AA 級原則建置。</span>
-      </div>
-    </div>
-  </footer>
-
+{render_site_footer(site, root_prefix)}
   <a href="#main-content" class="back-to-top" data-back-to-top hidden><span aria-hidden="true">↑</span> 回到頂端</a>
   <script src="{root_prefix}assets/main.js{asset_version('main.js')}" defer></script>
 </body>
@@ -735,165 +743,227 @@ def render_base_html(
 """
 
 
+def render_site_header(site: dict[str, Any], root_prefix: str, nav_html: str = "", *, is_home: bool = False) -> str:
+    current = ' aria-current="page"' if is_home else ""
+    return f"""
+  <header class="site-header">
+    <div class="wrap">
+      {accesskey_anchor("U", "上方功能區塊")}
+      <a href="{home_href(root_prefix)}" class="site-brand"{current}><img src="{root_prefix}assets/favicon.png" alt="" width="36" height="36"><span>{esc(site['site_name'])}</span></a>
+      {nav_html}
+      {DISPLAY_PANEL_HTML}
+    </div>
+  </header>
+"""
+
+
+def render_powered_by(site: dict[str, Any], root_prefix: str) -> str:
+    pb = site.get("powered_by") or {}
+    if not pb.get("url"):
+        return ""
+    inner = f"<span>{esc(pb.get('name', ''))}</span>"
+    if pb.get("logo"):
+        source = (
+            f'<source type="image/webp" srcset="{root_prefix}{esc(pb["logo_webp"])}">'
+            if pb.get("logo_webp")
+            else ""
+        )
+        inner = (
+            f'<picture>{source}<img src="{root_prefix}{esc(pb["logo"])}" '
+            f'alt="{esc(pb.get("alt") or pb.get("name", ""))}" width="220" height="55" '
+            'loading="lazy" decoding="async"></picture>'
+        )
+    return (
+        f'<p class="powered"><span>{esc(pb.get("label", "Powered by"))}</span>'
+        f'<a href="{esc(pb["url"])}" target="_blank" rel="noopener noreferrer">{inner}'
+        '<span class="sr-only">（另開新視窗）</span></a></p>'
+    )
+
+
+def render_site_footer(site: dict[str, Any], root_prefix: str) -> str:
+    dc = site["links"]["discord"]
+    feed = rss_url(site)
+    listen = [(item["url"], item["label"]) for _, item in get_podcast_platforms(site)]
+    listen += [(feed, "Podcast RSS")] if feed else []
+    listen.append((dc["url"], dc["label"]))
+    listen_items = "".join(f"<li>{external_link(url, label)}</li>" for url, label in listen)
+    return f"""
+  <footer class="site-footer">
+    <div class="wrap">
+      {accesskey_anchor("Z", "下方功能區塊")}
+      <p class="footer-name">{esc(site['site_name'])}</p>
+      <p class="footer-tagline">{esc(site['tagline'])}<br>{esc(site['subtitle'])}</p>
+      <div class="footer-cols">
+        <section aria-labelledby="footer-listen">
+          <h2 id="footer-listen">收聽與社群</h2>
+          <ul>{listen_items}</ul>
+        </section>
+        <section aria-labelledby="footer-site">
+          <h2 id="footer-site">網站</h2>
+          <ul>
+            <li><a href="{root_prefix}episodes/">所有單集與逐字稿</a></li>
+            <li><a href="{root_prefix}about">關於節目與主持人</a></li>
+            <li><a href="{root_prefix}accessibility">網站導覽與無障礙宣告</a></li>
+            <li><a href="{root_prefix}sitemap.xml">XML Sitemap</a></li>
+          </ul>
+        </section>
+        {render_powered_by(site, root_prefix)}
+      </div>
+      <p class="legal"><span>© {datetime.now(timezone.utc).year} {esc(site['site_name'])} Podcast. 保留所有權利。</span> <span>本網站依無障礙網頁開發規範 2.1 版 AA 級原則建置。</span></p>
+    </div>
+  </footer>
+"""
+
+
+def render_episode_row(
+    site: dict[str, Any], ep: dict[str, Any], root_prefix: str, *, heading: str = "h2", full: bool = True
+) -> str:
+    """單集列：大集數、標題、A→B 線與連結（首頁「其他單集」與單集列表共用）。"""
+    slug = esc(ep["slug"])
+    described = f'aria-describedby="ep-title-{slug}"'
+    digits = episode_number_int(ep)
+    summary = f"<p>{esc(ep['summary'])}</p>{render_tags(ep)}" if full else ""
+    return f"""
+        <article class="ep-row" data-episode-tags="{esc(','.join(ep['tags']))}">
+          <p class="ep-digit" aria-hidden="true">{digits}</p>
+          <div class="ep-body">
+            <{heading} id="ep-title-{slug}"><a href="{root_prefix}episodes/{slug}"><span class="sr-only">{esc(ep['number'])}：</span>{esc(ep['title'])}</a></{heading}>
+            {render_episode_facts(ep)}
+            {summary}
+            {render_argument_line(ep)}
+            <p class="links">
+              <a href="{root_prefix}episodes/{slug}#listen" {described}>選平台收聽</a>
+              <a href="{root_prefix}episodes/{slug}" {described}>重點與章節</a>
+              <a href="{root_prefix}transcripts/{slug}" {described}>完整逐字稿</a>
+              <a href="{root_prefix}share/{slug}/" {described}>分享</a>
+            </p>
+          </div>
+        </article>"""
+
 def build_home_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
     latest = episodes[0] if episodes else None
     intro_ep = next((ep for ep in episodes if ep.get("slug") == "ep0"), None) or (
         episodes[-1] if episodes else None
     )
-    ytm = site["links"]["youtube_music"]
     dc = site["links"]["discord"]
+
+    hero_actions = ""
+    if latest:
+        hero_actions = f'<a href="episodes/{esc(latest["slug"])}" class="btn">聽最新一集：{esc(latest["number"])}</a>'
+    if intro_ep and intro_ep is not latest:
+        hero_actions += f'<a href="episodes/{esc(intro_ep["slug"])}" class="btn btn-line">第一次來？從 {esc(intro_ep["number"])} 開始</a>'
+
+    # 節目名照封面的排法分成兩行：「不是社工」「的社工」
+    name = site["site_name"]
+    cut = name.find("的") if "的" in name else len(name)
+    name_html = f"<span>{esc(name[:cut])}</span><span>{esc(name[cut:])}</span>"
 
     latest_html = ""
     if latest:
-        tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in latest["tags"])
-        chapters_preview = "".join(
-            f'<li><span class="chapter-time">{esc(ch["start"])}</span> {esc(ch["title"])}</li>'
-            for ch in latest["chapters"][:5]
-        )
+        slug = esc(latest["slug"])
+        described = f'aria-describedby="ep-title-{slug}"'
         latest_html = f"""
-      <section class="section" aria-labelledby="latest-heading">
-        <div class="section-header">
-          <h2 id="latest-heading">最新單集</h2>
-          <a href="episodes/">瀏覽全部單集</a>
+      <section class="band counter" aria-labelledby="latest-heading">
+        <div class="wrap latest">
+          <h2 id="latest-heading" class="lead-label">最新單集</h2>
+          <article>
+            <p class="ep-no">{esc(latest['number'])}</p>
+            <h3 id="ep-title-{slug}"><a href="episodes/{slug}">{esc(latest['title'])}</a></h3>
+            {render_episode_facts(latest)}
+            {release_notice_html(site, latest)}
+            <p class="latest-summary">{esc(latest['summary'])}</p>
+            {render_argument_line(latest)}
+            <div class="btns">
+              <a href="episodes/{slug}#listen" class="btn" {described}>選平台收聽</a>
+              <a href="episodes/{slug}#takeaways-heading" class="btn btn-line" {described}>重點與章節</a>
+              <a href="transcripts/{slug}" class="btn btn-line" {described}>完整逐字稿</a>
+              <a href="share/{slug}/" class="btn btn-line" {described}>分享</a>
+            </div>
+          </article>
         </div>
-        <article class="card-featured">
-          <div class="meta-row">
-            <span class="ep-badge">{esc(latest['number'])}</span>
-            <time datetime="{esc(latest['date_published'])}">{esc(latest['date_published'])}</time>
-            <span>片長 {esc(latest['duration'])}</span>
-            <span>主持：{esc('、'.join(latest['hosts']))}</span>
-          </div>
-          <h3 id="ep-title-{esc(latest['slug'])}"><a href="episodes/{esc(latest['slug'])}">{esc(latest['number'])}：{esc(latest['title'])}</a></h3>
-          <p>{esc(latest['summary'])}</p>
-          <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
-          <details class="chapter-preview">
-            <summary>快速預覽本集章節</summary>
-            <ul>
-              {chapters_preview}
-            </ul>
-          </details>
-          {release_notice_html(site, latest)}
-          <div class="btn-group">
-            {external_link(latest['links'].get('youtube_music') or ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube', f'aria-describedby="ep-title-{esc(latest["slug"])}"')}
-            <a href="episodes/{esc(latest['slug'])}" class="btn btn-primary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀本集重點與章節</a>
-            <a href="transcripts/{esc(latest['slug'])}" class="btn btn-secondary" aria-describedby="ep-title-{esc(latest['slug'])}">閱讀完整逐字稿</a>
-            <a href="share/{esc(latest['slug'])}/" class="btn btn-secondary" aria-describedby="ep-title-{esc(latest['slug'])}">分享本集</a>
-          </div>
-        </article>
-      </section>
-"""
+      </section>"""
 
-    manifesto_cards = "".join(
-        f"""
-        <article class="card">
-          <h3>{esc(item['title'])}</h3>
-          <p>{esc(item['body'])}</p>
-        </article>"""
-        for item in site["manifesto"]
+    earlier = episodes[1:5]
+    earlier_html = ""
+    if earlier:
+        rows = "".join(render_episode_row(site, ep, "", heading="h3", full=False) for ep in earlier)
+        earlier_html = f"""
+      <section class="band" aria-labelledby="earlier-heading">
+        <div class="wrap">
+          <div class="head-row"><h2 id="earlier-heading">之前的單集</h2><a href="episodes/" class="more">全部單集與逐字稿</a></div>
+          {rows}
+        </div>
+      </section>"""
+
+    manifesto = "".join(
+        f"<div><h3>{esc(item['title'])}</h3><p>{esc(item['body'])}</p></div>" for item in site["manifesto"]
     )
-
-    topic_cards = "".join(
-        f"""
-        <article class="card">
-          <h3>{esc(topic['name'])}</h3>
-          <p>{esc(topic['detail'])}</p>
-        </article>"""
-        for topic in site["topics"]
+    topics = "".join(
+        f"<li><h3>{phrases(topic['name'])}</h3><p>{esc(topic['detail'])}</p></li>" for topic in site["topics"]
     )
-
-    host_cards = "".join(
+    hosts = "".join(
         f"""
-        <article class="card">
-          <h3>{esc(host['name'])}</h3>
-          <p class="meta-row" style="margin-bottom: 0.75rem;">{esc(host['role'])}</p>
-          <p>{esc(host['bio'])}</p>
-          <ul class="tag-list" aria-label="{esc(host['name'])}關注領域">
-            {''.join(f'<li class="tag">{esc(f)}</li>' for f in host['focus'])}
-          </ul>
-          {render_host_website_button(host)}
+        <article class="host host-{esc(host['id'])}">
+          <div class="host-text">
+            <h3>{esc(host['name'])}</h3>
+            <p class="host-role">{esc(host['role'])}</p>
+            <p>{esc(host['bio'])}</p>
+            <ul class="tags" aria-label="{esc(host['name'])}關注領域">{''.join(f'<li>{esc(f)}</li>' for f in host['focus'])}</ul>
+            {render_host_website_button(host)}
+          </div>
+          {host_portrait("", host['id'], "host-portrait")}
         </article>"""
         for host in site["hosts"]
     )
 
-    home_platforms = get_podcast_platforms(site)
-    listen_cards = "".join(
-        f"""
-        <article class="card{' card-listen-primary' if key == 'youtube_music' else ''}">
-          <h3>{esc(item['label'])}{'<span class="cc-badge">提供 CC 字幕</span>' if item.get('has_cc') else ''}</h3>
-          <p>{esc(item['description'])}</p>
-          {external_link(item['url'], f"前往 {item['label']}" if key == 'youtube' else f"前往 {item['label']} 收聽", 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary')}
-        </article>"""
-        for key, item in home_platforms
-    )
-
     main_html = f"""
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-grid">
-          <div>
-            <span class="hero-eyebrow">PODCAST · 社會學 × 心理學 × 倡議對談</span>
-            <h1 id="hero-title">{esc(site['site_name'])}</h1>
-            <p class="hero-tagline">{esc(site['tagline'])}</p>
-            <p class="hero-lead">
-              由同名 YouTube 頻道的<strong>馬尾</strong>，與倡議者<strong>賴奕帆</strong>共同主持。
-              同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
-            </p>
-            <div class="btn-group">
-              {external_link(ytm['url'], '前往 YouTube Music 收聽', 'btn btn-youtube')}
-              <a href="episodes/{esc(intro_ep['slug']) if intro_ep else ''}" class="btn btn-primary">從 EP0 開始認識我們</a>
-              <a href="#where-to-listen" class="btn btn-secondary">在哪裡收聽？</a>
-              {external_link(dc['url'], '加入 Discord 群組', 'btn btn-secondary')}
-            </div>
-          </div>
-          <figure class="hero-cover-wrap">
-            {cover_picture("", css_class="hero-cover", sizes="(max-width: 47.99rem) 14rem, 20.5rem", width=800, height=800)}
-            <figcaption class="hero-cover-caption">
-              <span>PODCAST</span>
-              <span>馬尾 × 賴奕帆</span>
-            </figcaption>
-          </figure>
+      <section class="field hero" aria-labelledby="hero-title">
+        {host_portrait("", "mawei", "hero-host hero-left", lazy=False)}
+        {host_portrait("", "yifan", "hero-host hero-right", lazy=False)}
+        <div class="hero-text">
+          <h1 id="hero-title">{name_html}</h1>
+          <p class="hero-tagline">{esc(site['tagline'])}</p>
+          <p class="hero-lead">由同名 YouTube 頻道的<strong>馬尾</strong>，與倡議者<strong>賴奕帆</strong>共同主持。同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。</p>
+          <div class="btns">{hero_actions}</div>
         </div>
       </section>
-
-      <section class="section" id="where-to-listen" aria-labelledby="listen-heading">
-        <div class="section-header">
-          <h2 id="listen-heading">在哪裡收聽？</h2>
-        </div>
-        <p class="cc-note"><strong>CC 字幕說明：</strong>{esc(site['cc_note'])}；其他 Podcast 平台無內建字幕，歡迎搭配本站各單集的完整逐字稿閱讀。</p>
-        <div class="grid-2">
-          {listen_cards}
-        </div>
-      </section>
-
       {latest_html}
+      {earlier_html}
 
-      <section class="section" aria-labelledby="manifesto-heading">
-        <div class="section-header">
-          <h2 id="manifesto-heading">節目理念</h2>
-        </div>
-        <blockquote class="manifesto-quote">
-          「請用我們說了什麼來認識我們，而不是學經歷或智商。」
-        </blockquote>
-        <div class="grid-3">
-          {manifesto_cards}
+      <section class="band ruled" id="where-to-listen" aria-labelledby="listen-heading">
+        <div class="wrap split">
+          <div>
+            <h2 id="listen-heading">在哪裡收聽？</h2>
+            <p>{esc(site['cc_note'])}。在其他平台收聽時，可以搭配本站的完整逐字稿。</p>
+          </div>
+          {render_platform_links(site)}
         </div>
       </section>
 
-      <section class="section" aria-labelledby="topics-heading">
-        <div class="section-header">
-          <h2 id="topics-heading">你會在這聽到什麼議題</h2>
-        </div>
-        <div class="grid-3">
-          {topic_cards}
+      <section class="band field" aria-labelledby="manifesto-heading">
+        <div class="wrap manifesto">
+          <h2 id="manifesto-heading" class="lead-label">節目理念</h2>
+          <blockquote><span class="ph">「請用我們說了什麼</span><span class="ph">來認識我們，</span><span class="ph">而不是學經歷或智商。」</span></blockquote>
+          <div class="cols">{manifesto}</div>
         </div>
       </section>
 
-      <section class="section" aria-labelledby="hosts-heading">
-        <div class="section-header">
-          <h2 id="hosts-heading">共同主持人</h2>
-          <a href="about">了解更多背景</a>
+      <section class="band" aria-labelledby="topics-heading">
+        <div class="wrap">
+          <h2 id="topics-heading" class="lead-label">你會在這聽到什麼議題</h2>
+          <ul class="topics">{topics}</ul>
         </div>
-        <div class="grid-2">
-          {host_cards}
+      </section>
+
+      <section class="hosts" aria-labelledby="hosts-heading">
+        <h2 id="hosts-heading" class="sr-only">共同主持人</h2>
+        {hosts}
+      </section>
+
+      <section class="band counter" aria-labelledby="discord-heading">
+        <div class="wrap discord">
+          <h2 id="discord-heading">有不同想法？來 Discord 說。</h2>
+          {external_link(dc['url'], '加入 Discord 群組', 'btn')}
         </div>
       </section>
     """
@@ -938,54 +1008,30 @@ def build_episodes_index_page(
     site: dict[str, Any], episodes: list[dict[str, Any]]
 ) -> str:
     all_tags = sorted({tag for ep in episodes for tag in ep["tags"]})
-    filter_buttons = '<button type="button" class="filter-btn" data-tag-filter="all" aria-pressed="true">全部標籤</button>' + "".join(
-        f'<button type="button" class="filter-btn" data-tag-filter="{esc(t)}" aria-pressed="false">{esc(t)}</button>'
+    filter_buttons = '<button type="button" data-tag-filter="all" aria-pressed="true">全部單集</button>' + "".join(
+        f'<button type="button" data-tag-filter="{esc(t)}" aria-pressed="false">{esc(t)}</button>'
         for t in all_tags
     )
-
-    cards_html = "".join(
-        f"""
-        <article class="card card-stack" data-episode-tags="{esc(','.join(ep['tags']))}">
-          <div class="meta-row">
-            <span class="ep-badge">{esc(ep['number'])}</span>
-            <time datetime="{esc(ep['date_published'])}">{esc(ep['date_published'])}</time>
-            <span>片長 {esc(ep['duration'])}</span>
-            <span>主持：{esc('、'.join(ep['hosts']))}</span>
-          </div>
-          <h2 id="ep-title-{esc(ep['slug'])}"><a href="{esc(ep['slug'])}">{esc(ep['number'])}：{esc(ep['title'])}</a></h2>
-          <p>{esc(ep['summary'])}</p>
-          <ul class="tag-list" aria-label="單集主題標籤">
-            {''.join(f'<li class="tag">{esc(t)}</li>' for t in ep['tags'])}
-          </ul>
-          <div class="btn-group">
-            {external_link(ep.get('links', {}).get('youtube_music') or site['links']['youtube_music']['url'], '前往 YouTube Music 收聽', 'btn btn-youtube', f'aria-describedby="ep-title-{esc(ep["slug"])}"')}
-            <a href="{esc(ep['slug'])}" class="btn btn-primary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀本集重點與章節</a>
-            <a href="../transcripts/{esc(ep['slug'])}" class="btn btn-secondary" aria-describedby="ep-title-{esc(ep['slug'])}">閱讀完整逐字稿</a>
-            <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary" aria-describedby="ep-title-{esc(ep['slug'])}">分享本集</a>
-          </div>
-        </article>"""
-        for ep in episodes
-    )
+    rows = "".join(render_episode_row(site, ep, "../") for ep in episodes)
 
     main_html = f"""
-      <nav class="breadcrumb" aria-label="目前位置">
-        <ol>
-          <li><a href="../">首頁</a></li>
-          <li aria-current="page">單集列表</li>
-        </ol>
-      </nav>
-
-      <h1>單集列表與完整逐字稿</h1>
-      <p class="hero-lead">每一集皆附有章節時間軸與完整逐字稿（符合無障礙規範 WCAG 2.1 AA 文字替代方案），方便檢索、引用與閱讀。</p>
-
-      <div class="filter-bar" role="group" aria-label="依主題標籤篩選單集">
-        {filter_buttons}
+      <header class="field title-band">
+        <div class="wrap">
+          {render_breadcrumb([("../", "首頁")], "單集列表")}
+          <h1>單集列表</h1>
+          <p class="title-lead">每一集都有章節與完整逐字稿，可以搜尋、引用，也可以只讀不聽。</p>
+        </div>
+      </header>
+      <div class="band tight">
+        <div class="wrap">
+          <details class="filter">
+            <summary>依主題篩選</summary>
+            <div class="filter-tags" role="group" aria-label="依主題標籤篩選單集">{filter_buttons}</div>
+          </details>
+          <p id="episode-filter-status" class="status" aria-live="polite"></p>
+          <section aria-label="所有單集">{rows}</section>
+        </div>
       </div>
-      <p id="episode-filter-status" class="search-status filter-status" aria-live="polite"></p>
-
-      <section aria-label="所有單集">
-        {cards_html}
-      </section>
     """
 
     json_ld = [
@@ -1037,18 +1083,18 @@ def render_youtube_facade(ep: dict[str, Any]) -> str:
     label = f"{ep['number']}：{ep['title']}"
     watch_url = f"https://www.youtube.com/watch?v={video_id}"
     return f"""
-        <section class="card card-stack" aria-labelledby="video-heading">
-          <h2 id="video-heading">觀看本集影片</h2>
-          <div class="video-embed" data-youtube-id="{esc(video_id)}" data-youtube-title="{esc(label)} YouTube 影片播放器">
-            <a href="{esc(watch_url)}" class="video-facade" target="_blank" rel="noopener noreferrer">
-              <img src="https://i.ytimg.com/vi/{esc(video_id)}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async">
-              <span class="video-play" aria-hidden="true"></span>
-              <span class="video-facade-label">播放 {esc(label)} 影片<span class="sr-only">（YouTube，另開新視窗）</span></span>
-            </a>
+        <section class="part" aria-labelledby="video-heading">
+          <h2 id="video-heading">看影片</h2>
+          <div>
+            <div class="video-embed" data-youtube-id="{esc(video_id)}" data-youtube-title="{esc(label)} YouTube 影片播放器">
+              <a href="{esc(watch_url)}" class="video-facade" target="_blank" rel="noopener noreferrer">
+                <img src="https://i.ytimg.com/vi/{esc(video_id)}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async">
+                <span class="video-label"><span aria-hidden="true">▶</span> 播放 {esc(label)}<span class="sr-only">（YouTube，另開新視窗）</span></span>
+              </a>
+            </div>
+            <p class="note">點擊後才會載入 YouTube 播放器。影片有 CC 字幕。</p>
           </div>
-          <p class="page-header-note">點擊後才會載入 YouTube 播放器；影片提供 CC 字幕。</p>
         </section>"""
-
 
 def render_references(ep: dict[str, Any]) -> str:
     """單集頁「延伸閱讀與資料來源」：meta.json 的 references（[{title, url}]），沒填就不顯示。"""
@@ -1057,13 +1103,10 @@ def render_references(ep: dict[str, Any]) -> str:
         return ""
     items = "".join(f"<li>{external_link(r['url'], r['title'])}</li>" for r in refs)
     return f"""
-        <section class="card card-stack" aria-labelledby="references-heading">
+        <section class="part" aria-labelledby="references-heading">
           <h2 id="references-heading">延伸閱讀與資料來源</h2>
-          <ul class="reference-list">
-            {items}
-          </ul>
+          <ul>{items}</ul>
         </section>"""
-
 
 def build_episode_detail_page(
     site: dict[str, Any],
@@ -1071,118 +1114,62 @@ def build_episode_detail_page(
     chapter_groups: list[dict[str, Any]],
     episodes: list[dict[str, Any]],
 ) -> str:
-    tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in ep["tags"])
     takeaways_html = "".join(f"<li>{esc(item)}</li>" for item in ep.get("key_takeaways", []))
-
-    listen_buttons = []
-    platform_labels = {
-        "youtube_music": "前往 YouTube Music 收聽",
-        "soundon": "SoundOn 聲浪收聽",
-        "spotify": "Spotify 收聽",
-        "apple_podcasts": "Apple Podcasts",
-        "kkbox": "KKBOX 收聽",
-        "youtube": "YouTube 頻道",
-    }
-    more_listen_buttons = []
-    for key, url, btn_label in episode_platform_links(site, ep, platform_labels):
-        css_cls = "btn btn-youtube" if key == "youtube_music" else "btn btn-secondary"
-        target = listen_buttons if len(listen_buttons) < 3 else more_listen_buttons
-        target.append(external_link(url, btn_label, css_cls))
-    more_listen_buttons.append(
-        external_link(site["links"]["discord"]["url"], "到 Discord 討論本集", "btn btn-secondary")
-    )
-    more_listen_html = f"""
-          <details class="more-listen">
-            <summary>更多收聽平台與社群</summary>
-            <div class="btn-group">
-              {''.join(more_listen_buttons)}
-            </div>
-          </details>"""
 
     audio_html = ""
     if ep["links"].get("audio_url"):
         audio_html = f"""
-        <div class="card card-stack">
-          <h2 style="font-size: 1.15rem;">線上收聽音檔</h2>
-          <audio controls preload="metadata" style="width: 100%;" aria-label="{esc(ep['number'])} {esc(ep['title'])} 音檔播放器">
+        <section class="part" aria-labelledby="audio-heading">
+          <h2 id="audio-heading">線上收聽</h2>
+          <audio controls preload="metadata" aria-label="{esc(ep['number'])} {esc(ep['title'])} 音檔播放器">
             <source src="{esc(ep['links']['audio_url'])}" type="audio/mpeg">
-            您的瀏覽器不支援內嵌音檔播放，請改用下方外部連結收聽或閱讀完整逐字稿。
+            您的瀏覽器不支援內嵌音檔播放，請改用上方的收聽平台或閱讀完整逐字稿。
           </audio>
-        </div>
-        """
-
-    video_html = render_youtube_facade(ep)
-    references_html = render_references(ep)
+        </section>"""
 
     transcript_rel_url = f"../transcripts/{esc(ep['slug'])}"
-    chapter_overview_items = "".join(
-        f"""
-        <li>
-          <a href="{transcript_rel_url}#{esc(ch['id'])}">
-            <span class="chapter-time">{esc(ch['start'])}</span>
-            <span>{esc(ch['title'])}</span>
-          </a>
-        </li>"""
-        for ch in chapter_groups
-    )
-
     main_html = f"""
-      <nav class="breadcrumb" aria-label="目前位置">
-        <ol>
-          <li><a href="../">首頁</a></li>
-          <li><a href="./">單集列表</a></li>
-          <li aria-current="page">{esc(ep['number'])}：{esc(ep['title'])}</li>
-        </ol>
-      </nav>
-
       <article>
-        <header class="page-header">
-          <div class="meta-row">
-            <span class="ep-badge">{esc(ep['number'])}</span>
-            <time datetime="{esc(ep['date_published'])}">發布日期：{esc(ep['date_published'])}</time>
-            <span>片長：{esc(ep['duration'])}</span>
-            <span>主持：{esc('、'.join(ep['hosts']))}</span>
+        <header class="field title-band">
+          <div class="wrap">
+            {render_breadcrumb([("../", "首頁"), ("./", "單集列表")], f"{ep['number']}：{ep['title']}")}
+            <h1><span class="ep-no">{esc(ep['number'])}<span class="sr-only">：</span></span> {esc(ep['title'])}</h1>
+            {render_episode_facts(ep)}
+            <p class="title-lead">{esc(ep['summary'])}</p>
+            {render_tags(ep)}
           </div>
-          <h1>{esc(ep['number'])}：{esc(ep['title'])}</h1>
-          <p class="hero-lead page-header-lead">{esc(ep['summary'])}</p>
-          <ul class="tag-list" aria-label="單集主題標籤">{tags_html}</ul>
-          {release_notice_html(site, ep)}
-          <div class="btn-group">
-            {''.join(listen_buttons)}
-          </div>
-          {more_listen_html}
-          <p class="cc-note-inline">註：{esc(site['cc_note'])}。</p>
-          <div class="btn-group btn-group-secondary">
-            <a href="{transcript_rel_url}" class="btn btn-secondary">閱讀完整逐字稿</a>
-            <a href="../share/{esc(ep['slug'])}/" class="btn btn-secondary">分享本集</a>
-          </div>
+          <p class="title-digit{' is-wide' if episode_number_int(ep) > 9 else ''}" aria-hidden="true">{episode_number_int(ep)}</p>
         </header>
 
-        {audio_html}
-        {video_html}
-
-        <section class="card card-stack" aria-labelledby="takeaways-heading">
-          <h2 id="takeaways-heading">本集重點提要</h2>
-          <ul class="takeaway-list">
-            {takeaways_html}
-          </ul>
-        </section>
-
-        <section class="card card-stack" aria-labelledby="chapters-heading">
-          <h2 id="chapters-heading">本集章節與完整逐字稿</h2>
-          <p class="page-header-note">
-            依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）於專屬頁面提供本集完整逐字稿，支援關鍵字搜尋與時間軸切換。點選任一章節可直接跳轉至逐字稿對應段落：
-          </p>
-          <nav class="chapter-nav chapter-nav-inline" aria-label="本集章節目錄（連結至完整逐字稿）">
-            <ol>
-              {chapter_overview_items}
-            </ol>
-          </nav>
-          <div class="btn-group">
-            <a href="{transcript_rel_url}" class="btn btn-primary">前往閱讀完整逐字稿</a>
+        <section class="band counter tight" id="listen" aria-labelledby="listen-heading">
+          <div class="wrap split">
+            <div>
+              <h2 id="listen-heading">選平台收聽</h2>
+              {release_notice_html(site, ep)}
+              {missing_links_note(site, ep)}
+              <p class="links"><a href="{transcript_rel_url}">完整逐字稿</a> <a href="../share/{esc(ep['slug'])}/">分享本集</a> {external_link(site["links"]["discord"]["url"], "到 Discord 討論")}</p>
+            </div>
+            {render_platform_links(site, ep)}
           </div>
         </section>
-        {references_html}
+
+        <div class="wrap parts">
+        {audio_html}
+        <section class="part" aria-labelledby="takeaways-heading">
+          <h2 id="takeaways-heading">本集重點</h2>
+          <ul class="takeaways">{takeaways_html}</ul>
+        </section>
+        <section class="part part-wide" aria-labelledby="chapters-heading" data-ab>
+          <div class="head-row"><h2 id="chapters-heading">章節與逐字稿</h2><a href="{transcript_rel_url}" class="more">從頭讀完整逐字稿</a></div>
+          {render_argument_line(ep)}
+          <nav aria-label="本集章節目錄（連結至完整逐字稿）">
+            <ol class="stops">{render_chapter_stops(chapter_groups, transcript_rel_url)}
+            </ol>
+          </nav>
+        </section>
+        {render_youtube_facade(ep)}
+        {render_references(ep)}
+        </div>
       </article>
       {render_episode_pager(episodes, ep)}
     """
@@ -1289,16 +1276,7 @@ def build_episode_transcript_page(
     chapter_groups: list[dict[str, Any]],
     episodes: list[dict[str, Any]],
 ) -> str:
-    chapter_nav_items = "".join(
-        f"""
-        <li>
-          <a href="#{esc(ch['id'])}">
-            <span class="chapter-time">{esc(ch['start'])}</span>
-            <span>{esc(ch['title'])}</span>
-          </a>
-        </li>"""
-        for ch in chapter_groups
-    )
+
 
     transcript_sections = []
     used_block_ids: set[str] = set()
@@ -1330,74 +1308,49 @@ def build_episode_transcript_page(
         transcript_sections.append(
             f"""
           <section class="transcript-chapter" id="{esc(ch['id'])}" aria-labelledby="{esc(ch['id'])}-title">
-            <h3 id="{esc(ch['id'])}-title">{esc(ch['start'])}｜{esc(ch['title'])}</h3>
+            <h3 id="{esc(ch['id'])}-title"><span class="chapter-time">{esc(ch['start'])}</span> {esc(ch['title'])}</h3>
             {blocks}
           </section>"""
         )
 
     ep_rel_url = f"../episodes/{esc(ep['slug'])}"
-    ytm_url = ep.get("links", {}).get("youtube_music") or site["links"]["youtube_music"]["url"]
-    listen_btn = external_link(ytm_url, "前往 YouTube Music 邊聽邊讀", "btn btn-youtube")
-    time_hint = (
-        "點選各段落的時間可在 YouTube 從該處開始播放。"
-        if youtube_time_url(ep, 0)
-        else ""
-    )
+    time_hint = "點段落旁的時間，會在 YouTube 從那一句開始播放。" if youtube_time_url(ep, 0) else ""
     search_placeholder = (
         "例如：" + "、".join(ep["tags"][:3]) if ep.get("tags") else "輸入關鍵字"
     )
     main_html = f"""
-      <nav class="breadcrumb" aria-label="目前位置">
-        <ol>
-          <li><a href="../">首頁</a></li>
-          <li><a href="../episodes/">單集列表</a></li>
-          <li><a href="{ep_rel_url}">{esc(ep['number'])}：{esc(ep['title'])}</a></li>
-          <li aria-current="page">完整逐字稿</li>
-        </ol>
-      </nav>
-
       <article>
-        <header class="page-header">
-          <div class="meta-row">
-            <span class="ep-badge">{esc(ep['number'])}</span>
-            <time datetime="{esc(ep['date_published'])}">發布日期：{esc(ep['date_published'])}</time>
-            <span>片長：{esc(ep['duration'])}</span>
-            <span>主持：{esc('、'.join(ep['hosts']))}</span>
-          </div>
-          <h1>{esc(ep['number'])}：{esc(ep['title'])} — 完整逐字稿</h1>
-          <p class="page-header-note">
-            依無障礙規範 WCAG 2.1 AA（1.2.1 預錄純音訊替代方案）提供完整文字逐字稿，可直接使用下方欄位搜尋關鍵字或切換時間軸顯示。{time_hint}
-          </p>
-          <div class="btn-group">
-            {listen_btn}
-            <a href="{ep_rel_url}" class="btn btn-secondary">← 返回單集簡介與其他收聽平台</a>
+        <header class="field title-band">
+          <div class="wrap">
+            {render_breadcrumb([("../", "首頁"), ("../episodes/", "單集列表"), (ep_rel_url, f"{ep['number']}：{ep['title']}")], "完整逐字稿")}
+            <h1><span class="ep-no">{esc(ep['number'])}<span class="sr-only">：</span></span> {esc(ep['title'])} <span class="h1-sub">完整逐字稿</span></h1>
+            {render_episode_facts(ep)}
+            <p class="links"><a href="{ep_rel_url}#listen">選平台邊聽邊讀</a> <a href="{ep_rel_url}">回單集頁</a></p>
           </div>
         </header>
 
-        <div class="episode-layout">
-          <aside class="episode-sidebar" aria-label="章節目錄">
-            <details class="toc-details" data-toc-details>
-              <summary class="toc-summary"><span id="toc-heading">章節快速跳轉</span> <span class="toc-count">（{len(chapter_groups)} 章）</span></summary>
-              <nav class="chapter-nav" aria-labelledby="toc-heading">
-                <ol>
-                  {chapter_nav_items}
+        <div class="wrap reader">
+          <aside class="toc" aria-label="章節目錄">
+            <details data-toc-details>
+              <summary><span id="toc-heading">章節</span> <span class="toc-now" data-toc-now>共 {len(chapter_groups)} 章</span></summary>
+              <nav aria-labelledby="toc-heading">
+                <ol class="stops">{render_chapter_stops(chapter_groups)}
                 </ol>
               </nav>
             </details>
           </aside>
 
-          <section aria-labelledby="transcript-heading">
-            <h2 id="transcript-heading">完整逐字稿</h2>
-
+          <section class="reader-body" aria-labelledby="transcript-heading">
+            <h2 id="transcript-heading" class="sr-only">完整逐字稿</h2>
             <div class="transcript-controls">
               <div class="search-field" role="search" aria-label="逐字稿搜尋">
-                <label for="transcript-search">搜尋本集逐字稿關鍵字</label>
+                <label for="transcript-search">搜尋這集說過的話</label>
                 <input type="search" id="transcript-search" placeholder="{esc(search_placeholder)}" autocomplete="off">
               </div>
-              <button type="button" id="toggle-timestamps" class="tool-btn" aria-pressed="false">隱藏時間軸</button>
-              <p id="transcript-search-status" class="search-status" aria-live="polite"></p>
+              <button type="button" id="toggle-timestamps" aria-pressed="false">隱藏時間</button>
+              <p id="transcript-search-status" class="status" aria-live="polite"></p>
             </div>
-
+            {f'<p class="note">{time_hint}</p>' if time_hint else ''}
             <div id="transcript-content">
               {''.join(transcript_sections)}
             </div>
@@ -1462,29 +1415,7 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     full_title = f"{ep['number']}：{ep['title']}｜收聽與分享｜{site['site_name']}"
     og_title = episode_seo_title(site, ep)
     description = episode_seo_description(ep)
-    year = datetime.now(timezone.utc).year
-
     keywords = list(dict.fromkeys(site["keywords"] + ep.get("tags", [])))
-    tags_html = "".join(f'<li class="tag">{esc(t)}</li>' for t in ep.get("tags", []))
-
-    platform_labels = {
-        "youtube_music": "在 YouTube Music 收聽",
-        "soundon": "在 SoundOn 聲浪收聽",
-        "spotify": "在 Spotify 收聽",
-        "apple_podcasts": "在 Apple Podcasts 收聽",
-        "kkbox": "在 KKBOX 收聽",
-        "youtube": "前往 YouTube 頻道",
-    }
-    platform_items: list[str] = []
-    for key, url, btn_label in episode_platform_links(site, ep, platform_labels):
-        btn_cls = "btn btn-youtube share-platform-btn" if key == "youtube_music" else "btn btn-secondary share-platform-btn"
-        platform_items.append(f"<li>{external_link(url, btn_label, btn_cls)}</li>")
-
-    discord_url = site["links"].get("discord", {}).get("url")
-    if discord_url:
-        platform_items.append(
-            f'<li>{external_link(discord_url, "加入 Discord 社群討論本集", "btn btn-secondary share-platform-btn")}</li>'
-        )
 
     short_summary = short_description(ep["summary"], 90)
     share_copy_text = (
@@ -1500,13 +1431,13 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
     )
 
     social_share_links = [
-        (f"https://www.threads.net/intent/post?text={encoded_text_with_url}", "分享至 Threads"),
-        (f"https://social-plugins.line.me/lineit/share?url={encoded_url}", "分享至 LINE"),
-        (f"https://www.facebook.com/sharer/sharer.php?u={encoded_url}", "分享至 Facebook"),
-        (f"https://twitter.com/intent/tweet?text={encoded_tweet_text}&url={encoded_url}", "分享至 X"),
+        (f"https://www.threads.net/intent/post?text={encoded_text_with_url}", "Threads"),
+        (f"https://social-plugins.line.me/lineit/share?url={encoded_url}", "LINE"),
+        (f"https://www.facebook.com/sharer/sharer.php?u={encoded_url}", "Facebook"),
+        (f"https://twitter.com/intent/tweet?text={encoded_tweet_text}&url={encoded_url}", "X"),
     ]
     social_buttons_html = "\n            ".join(
-        f'<li>{external_link(url, label, "btn btn-secondary share-social-btn")}</li>'
+        f'<li>{external_link(url, label, "")}</li>'
         for url, label in social_share_links
     )
 
@@ -1546,98 +1477,61 @@ def build_episode_share_page(site: dict[str, Any], ep: dict[str, Any]) -> str:
 {head_html}
 <body class="share-page">
   <a href="#main-content" class="skip-link">跳到主要內容</a>
-
-  <header class="share-header">
-    <div class="share-container share-header-inner">
-      <div class="brand-group">
-        <a href="#AU" id="AU" accesskey="U" title="上方功能區塊" class="accesskey">:::</a>
-        <a href="{home_href(root_prefix)}" class="site-brand"><img src="{root_prefix}assets/favicon.png" alt="" width="32" height="32" class="brand-icon" aria-hidden="true"><span>{esc(site['site_name'])}</span></a>
-      </div>
-
-      {A11Y_PANEL_HTML}
-    </div>
-  </header>
-
-  <main id="main-content" class="share-main" tabindex="-1">
-    <div class="share-container">
-      <div class="content-anchor-bar">
-        <a href="#AC" id="AC" accesskey="C" title="中央主要內容區塊" class="accesskey">:::</a>
-      </div>
-
-      <article aria-labelledby="share-episode-title">
-        <section class="share-hero-card">
-          <div class="share-hero-top">
-            {cover_picture(root_prefix, css_class="share-cover", sizes="9rem", width=160, height=160)}
-            <div class="share-hero-meta">
-              <div class="meta-row">
-                <span class="ep-badge">{esc(ep['number'])}</span>
-                <time datetime="{esc(ep['date_published'])}">{esc(ep['date_published'])}</time>
-                <span>片長 {esc(ep['duration'])}</span>
-              </div>
-              <h1 id="share-episode-title" class="share-title">{esc(ep['title'])}</h1>
-              <p class="share-hosts">主持：{esc('、'.join(ep['hosts']))}</p>
-            </div>
+{render_site_header(site, root_prefix)}
+  <main id="main-content" tabindex="-1">
+    {accesskey_anchor("C", "中央主要內容區塊")}
+    <article aria-labelledby="share-episode-title">
+      <header class="field title-band">
+        <div class="wrap share-top">
+          {cover_picture(root_prefix, css_class="share-cover", sizes="(max-width: 40rem) 8rem, 14rem", width=400, height=400)}
+          <div>
+            <p class="ep-no">{esc(ep['number'])}</p>
+            <h1 id="share-episode-title">{esc(ep['title'])}</h1>
+            {render_episode_facts(ep)}
           </div>
-          <p class="share-summary">{esc(ep['summary'])}</p>
-          <ul class="tag-list share-tags" aria-label="單集主題標籤">{tags_html}</ul>
-        </section>
+        </div>
+      </header>
 
-        <section class="share-section" aria-labelledby="share-listen-heading">
-          <h2 id="share-listen-heading" class="share-section-title">選擇平台收聽</h2>
+      <section class="band counter tight" aria-labelledby="share-listen-heading">
+        <div class="wrap">
+          <h2 id="share-listen-heading">選平台收聽</h2>
           {release_notice_html(site, ep)}
-          <p class="cc-note">{esc(site['cc_note'])}。</p>
-          <ul class="share-platform-list">
-            {''.join(platform_items)}
-          </ul>
-        </section>
+          {missing_links_note(site, ep)}
+          {render_platform_links(site, ep)}
+        </div>
+      </section>
 
-        <section class="share-section" aria-labelledby="share-read-heading">
-          <h2 id="share-read-heading" class="share-section-title">本集重點與無障礙逐字稿</h2>
-          <div class="share-read-grid">
-            <a href="{root_prefix}episodes/{esc(ep['slug'])}" class="btn btn-secondary share-platform-btn">閱讀本集重點與章節</a>
-            <a href="{root_prefix}transcripts/{esc(ep['slug'])}" class="btn btn-secondary share-platform-btn">閱讀完整逐字稿</a>
+      <section class="band tight" aria-labelledby="share-read-heading">
+        <div class="wrap">
+          <h2 id="share-read-heading">這集在談什麼</h2>
+          <p>{esc(ep['summary'])}</p>
+          {render_argument_line(ep)}
+          {render_tags(ep)}
+          <p class="links"><a href="{root_prefix}episodes/{esc(ep['slug'])}">重點與章節</a> <a href="{root_prefix}transcripts/{esc(ep['slug'])}">完整逐字稿</a> {external_link(site["links"]["discord"]["url"], "到 Discord 討論")}</p>
+        </div>
+      </section>
+
+      <section class="band tight field" aria-labelledby="share-tools-heading">
+        <div class="wrap">
+          <h2 id="share-tools-heading">分享給朋友</h2>
+          <label for="share-url-input">本集分享網址</label>
+          <div class="share-url">
+            <input type="url" id="share-url-input" value="{esc(share_url)}" readonly>
+            <button type="button" class="btn" data-copy-url="{esc(share_url)}">複製連結</button>
           </div>
-        </section>
-
-        <section class="card share-tools-card" aria-labelledby="share-tools-heading">
-          <h2 id="share-tools-heading" class="share-section-title">分享這集給朋友</h2>
-          <div class="share-url-field">
-            <label for="share-url-input">本集專屬分享網址</label>
-            <div class="share-url-row">
-              <input type="url" id="share-url-input" value="{esc(share_url)}" readonly aria-label="本集專屬分享網址">
-              <button type="button" class="btn btn-primary" data-copy-url="{esc(share_url)}">複製連結</button>
-            </div>
+          <div class="btns">
+            <button type="button" class="btn btn-line" data-copy-text="{esc(share_copy_text)}">複製推薦文案</button>
+            <button type="button" class="btn btn-line" data-native-share data-share-title="{esc(og_title)}" data-share-text="{esc(short_summary)}" data-share-url="{esc(share_url)}" hidden>用手機分享</button>
           </div>
-
-          <div class="btn-group share-action-row">
-            <button type="button" class="btn btn-secondary" data-copy-text="{esc(share_copy_text)}">複製推薦文案</button>
-            <button type="button" class="btn btn-secondary" data-native-share data-share-title="{esc(og_title)}" data-share-text="{esc(short_summary)}" data-share-url="{esc(share_url)}" hidden>透過裝置分享</button>
-          </div>
-
-          <p id="share-status" class="search-status share-status" aria-live="polite"></p>
-
-          <ul class="share-social-grid" aria-label="直接分享至社群平台">
+          <p id="share-status" class="status" aria-live="polite"></p>
+          <ul class="share-social" aria-label="直接分享到社群平台">
             {social_buttons_html}
           </ul>
-        </section>
-      </article>
-    </div>
+        </div>
+      </section>
+    </article>
   </main>
-
-  <footer class="share-footer">
-    <div class="share-container share-footer-inner">
-      <a href="#AZ" id="AZ" accesskey="Z" title="下方功能區塊" class="accesskey">:::</a>
-      <nav aria-label="網站精簡導覽">
-        <ul class="share-footer-links">
-          <li><a href="{home_href(root_prefix)}">前往官網首頁</a></li>
-          <li><a href="{root_prefix}episodes/">瀏覽所有單集</a></li>
-          <li><a href="{root_prefix}accessibility">無障礙宣告</a></li>
-        </ul>
-      </nav>
-      <p class="share-copyright">© {year} {esc(site['site_name'])} Podcast. {esc(site['tagline'])}</p>
-    </div>
-  </footer>
-
+{render_site_footer(site, root_prefix)}
   <a href="#main-content" class="back-to-top" data-back-to-top hidden><span aria-hidden="true">↑</span> 回到頂端</a>
   <script src="{root_prefix}assets/main.js{asset_version('main.js')}" defer></script>
 </body>
@@ -1649,63 +1543,57 @@ def build_about_page(site: dict[str, Any]) -> str:
     dc = site["links"]["discord"]
     host_sections = "".join(
         f"""
-        <article class="card card-stack">
-          <h3>{esc(h['name'])}</h3>
-          <p class="meta-row">{esc(h['role'])}</p>
-          <p>{esc(h['bio'])}</p>
-          <p style="margin-bottom: 0.4rem; font-weight: 700;">關注與討論主題：</p>
-          <ul class="tag-list">
-            {''.join(f'<li class="tag">{esc(f)}</li>' for f in h['focus'])}
-          </ul>
-          {render_host_website_button(h)}
-        </article>"""
+          <article class="about-host about-{esc(h['id'])}">
+            {host_portrait("", h['id'], "about-portrait")}
+            <div>
+              <h3>{esc(h['name'])}</h3>
+              <p class="host-role">{esc(h['role'])}</p>
+              <p>{esc(h['bio'])}</p>
+              <ul class="tags" aria-label="{esc(h['name'])}關注與討論主題">{''.join(f'<li>{esc(f)}</li>' for f in h['focus'])}</ul>
+              {render_host_website_button(h)}
+            </div>
+          </article>"""
         for h in site["hosts"]
     )
-
     contact_items = "".join(
-        f'<li>{esc(c["label"])}信箱：<a href="mailto:{esc(c["email"])}">{esc(c["email"])}</a></li>'
+        f'<li><span>{esc(c["label"])}</span> <a href="mailto:{esc(c["email"])}">{esc(c["email"])}</a></li>'
         for c in site.get("contacts", [])
     )
 
     main_html = f"""
-      <nav class="breadcrumb" aria-label="目前位置">
-        <ol>
-          <li><a href="./">首頁</a></li>
-          <li aria-current="page">關於我們</li>
-        </ol>
-      </nav>
-
-      <div class="reading-container">
-        <h1>關於《{esc(site['site_name'])}》</h1>
-        <p class="hero-tagline">{esc(site['tagline'])}</p>
-        <p>{esc(site['description'])}</p>
-        <p>
-          同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。
-        </p>
-        <blockquote class="manifesto-quote">
-          請用我們說了什麼來認識我們，而不是學經歷或智商。
-        </blockquote>
-
-        <section class="section" aria-labelledby="about-hosts">
-          <h2 id="about-hosts">主持人介紹</h2>
-          {host_sections}
-        </section>
-
-        <section class="section" aria-labelledby="about-community">
-          <h2 id="about-community">在哪裡收聽與加入討論</h2>
-          <p>如果你喜歡我們的討論風格，或對任何一集的論述有不同想法，歡迎透過以下平台收聽並加入社群對話：</p>
-          <div class="btn-group">
-            {''.join(external_link(item['url'], '前往 YouTube Music 收聽' if key == 'youtube_music' else item['label'], 'btn btn-youtube' if key == 'youtube_music' else 'btn btn-secondary') for key, item in get_podcast_platforms(site))}
-            {external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn btn-secondary')}
+      <header class="field title-band">
+        <div class="wrap">
+          {render_breadcrumb([("./", "首頁")], "關於我們")}
+          <h1>關於《{esc(site['site_name'])}》</h1>
+          <p class="title-lead">{esc(site['tagline'])}</p>
+        </div>
+      </header>
+      <div class="wrap parts">
+        <section class="part" aria-labelledby="about-show">
+          <h2 id="about-show">節目</h2>
+          <div>
+            <p>{esc(site['description'])}</p>
+            <p>同一個現象，可以有很多種看法。我們不想用二元、我族非我族的方式看世界，而是試著把「從 A 想到 B」的過程完整說清楚，帶給你不一樣的觀點。</p>
+            <blockquote><span class="ph">請用我們說了什麼</span><span class="ph">來認識我們，</span><span class="ph">而不是學經歷或智商。</span></blockquote>
           </div>
-          <p class="cc-note-inline">註：{esc(site['cc_note'])}。</p>
         </section>
-
-        <section class="section" aria-labelledby="about-contact">
+        <section class="part" aria-labelledby="about-hosts">
+          <h2 id="about-hosts">主持人</h2>
+          <div>{host_sections}
+          </div>
+        </section>
+        <section class="part" aria-labelledby="about-community">
+          <h2 id="about-community">收聽與討論</h2>
+          <div>
+            <p>如果你喜歡我們的討論風格，或對任何一集的論述有不同想法，歡迎透過以下平台收聽並加入社群對話：</p>
+            {render_platform_links(site)}
+            <p class="note">{esc(site['cc_note'])}。</p>
+            <p>{external_link(dc['url'], '加入 Discord 群組一起聊天', 'btn')}</p>
+          </div>
+        </section>
+        <section class="part" aria-labelledby="about-contact">
           <h2 id="about-contact">聯絡我們</h2>
-          <ul>
-            {contact_items}
-          </ul>
+          <ul class="contacts">{contact_items}</ul>
         </section>
       </div>
     """
@@ -1742,20 +1630,18 @@ def build_accessibility_page(
     email = site.get("email", "sw@asdtw.org")
 
     main_html = f"""
-      <nav class="breadcrumb" aria-label="目前位置">
-        <ol>
-          <li><a href="./">首頁</a></li>
-          <li aria-current="page">網站導覽與無障礙宣告</li>
-        </ol>
-      </nav>
-
-      <div class="reading-container">
-        <h1>網站導覽與無障礙 2.1 AA 設計宣告</h1>
+      <header class="field title-band">
+        <div class="wrap">
+          {render_breadcrumb([("./", "首頁")], "網站導覽與無障礙宣告")}
+          <h1>網站導覽與無障礙宣告</h1>
+        </div>
+      </header>
+      <div class="wrap prose">
         <p>
           本網站依循中華民國數位發展部《網站無障礙規範 2.1 版》AA 級（對應國際標準 W3C WCAG 2.1 Level AA）原則設計與建置，致力於讓所有使用者——包含使用螢幕閱讀器、純鍵盤操作、低視能或聽覺障礙的朋友——皆能順暢取得本 Podcast 的所有內容與論述。
         </p>
 
-        <section class="section" aria-labelledby="accesskey-heading">
+        <section aria-labelledby="accesskey-heading">
           <h2 id="accesskey-heading">快速鍵（Accesskey）使用說明</h2>
           <p>
             本網站於頁首、主要內容與頁尾皆設有導盲磚定位點（<code>:::</code>）。各作業系統與瀏覽器觸發方式如下：
@@ -1779,7 +1665,7 @@ def build_accessibility_page(
                 <tr>
                   <td><kbd>U</kbd></td>
                   <td>上方功能區塊</td>
-                  <td>包含網站名稱、主導覽列、字體大小與深淺主題切換工具列。</td>
+                  <td>包含網站名稱、主導覽列，以及收在「Aa」按鈕裡的字體大小與深色模式設定。</td>
                 </tr>
                 <tr>
                   <td><kbd>C</kbd></td>
@@ -1796,20 +1682,20 @@ def build_accessibility_page(
           </div>
         </section>
 
-        <section class="section" aria-labelledby="a11y-features-heading">
+        <section aria-labelledby="a11y-features-heading">
           <h2 id="a11y-features-heading">本網站落實的無障礙設計項目</h2>
           <ul>
-            <li><strong>完整音訊文字替代方案（WCAG 1.2.1）：</strong>每一集 Podcast 皆提供分章節、附時間軸且支援關鍵字即時篩選的完整逐字稿。</li>
+            <li><strong>完整音訊文字替代方案（WCAG 1.2.1）：</strong>每一集 Podcast 皆提供分章節、附時間軸且支援關鍵字即時篩選的完整逐字稿。首頁與單集頁的「A→B」章節線只是圖示，相同資訊都能從章節清單取得。</li>
             <li><strong>平台 CC 字幕說明：</strong>若需搭配同步字幕收聽，目前僅於 YouTube 與 YouTube Music 平台提供 CC 字幕；使用其他 Podcast 平台收聽時，建議搭配本站各單集之完整逐字稿。</li>
-            <li><strong>高對比色彩與雙主題（WCAG 1.4.3 / 1.4.11）：</strong>淺色與深色模式之內文對比度皆遠高於 4.5:1，互動元件邊框與焦點指示亦大於 3:1。</li>
-            <li><strong>彈性字級與響應式重排（WCAG 1.4.4 / 1.4.10）：</strong>全站採用相對單位 <code>rem</code>，支援瀏覽器縮放至 200% 及 320px 寬度無水平捲軸，並內建「標準／大／特大」字級切換。</li>
+            <li><strong>高對比色彩與雙主題（WCAG 1.4.3 / 1.4.11）：</strong>淺色與深色模式的內文對比度皆高於 7:1，其餘文字高於 4.5:1，互動元件邊框與焦點指示大於 3:1。</li>
+            <li><strong>彈性字級與響應式重排（WCAG 1.4.4 / 1.4.10）：</strong>全站採用相對單位 <code>rem</code>，支援瀏覽器縮放至 200% 及 320px 寬度無水平捲軸，並可從頁首的「Aa」按鈕切換「標準／大／特大」字級。</li>
             <li><strong>完整鍵盤操作與清晰焦點（WCAG 2.1.1 / 2.4.7）：</strong>所有按鈕、連結與搜尋欄皆可透過鍵盤操作，並具備高辨識度的焦點外框（Focus Ring）。</li>
             <li><strong>漸進增強（Progressive Enhancement）：</strong>即使在關閉 JavaScript 的環境下，所有頁面內容、導覽與完整逐字稿仍可正常閱讀。</li>
             <li><strong>降低動態效果偏好（Reduced Motion）：</strong>自動偵測作業系統的 <code>prefers-reduced-motion</code> 設定並關閉捲動動畫。</li>
           </ul>
         </section>
 
-        <section class="section" aria-labelledby="sitemap-heading">
+        <section aria-labelledby="sitemap-heading">
           <h2 id="sitemap-heading">網站架構導覽（Site Map）</h2>
           <ul>
             <li><a href="./">1. 首頁</a></li>
@@ -1824,7 +1710,7 @@ def build_accessibility_page(
           </ul>
         </section>
 
-        <section class="section" aria-labelledby="feedback-heading">
+        <section aria-labelledby="feedback-heading">
           <h2 id="feedback-heading">無障礙體驗回饋</h2>
           <p>
             若您在瀏覽本網站或使用輔助科技時遇到任何操作障礙，歡迎寄信至 <a href="mailto:{esc(email)}">{esc(email)}</a> 告知我們，我們會盡速改善。
@@ -1870,9 +1756,14 @@ def build_404_page(site: dict[str, Any], episodes: list[dict[str, Any]]) -> str:
         else ""
     )
     main_html = f"""
-      <div class="reading-container">
-        <h1>找不到這個頁面</h1>
-        <p class="hero-lead">你要找的頁面不存在，可能是網址輸入錯誤，或頁面已經搬移。</p>
+      <header class="field title-band">
+        <div class="wrap">
+          <p class="big-404" aria-hidden="true">!?</p>
+          <h1>找不到這個頁面</h1>
+          <p class="title-lead">你要找的頁面不存在，可能是網址輸入錯誤，或頁面已經搬移。</p>
+        </div>
+      </header>
+      <div class="wrap prose">
         <p>可以從下面幾個地方繼續：</p>
         <ul>
           <li><a href="/">回到首頁</a></li>
@@ -1905,8 +1796,8 @@ def build_web_manifest(site: dict[str, Any]) -> str:
         "start_url": "/",
         "scope": "/",
         "display": "browser",
-        "background_color": "#faf8f2",
-        "theme_color": "#111d3b",
+        "background_color": "#f3e5bd",
+        "theme_color": "#2f3a60",
         "icons": [
             {"src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"},

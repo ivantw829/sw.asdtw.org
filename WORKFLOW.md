@@ -25,6 +25,8 @@ sw.asdtw.org/
 │       ├── cover-800.jpg         # 800×800 網頁展示封面
 │       ├── cover-400/800.webp、cover-400.jpg、asdtw-logo-440.webp、icon-192/512.png
 │       │                         # 由 scripts/make_images.py 從母檔產生的多尺寸圖片（母檔更新時在本機重跑並提交）
+│       ├── host-mawei／host-yifan（.webp、.png）
+│       │                         # 從封面裁出的主持人肖像（透明底），同樣由 make_images.py 產生
 │       ├── og-cover.jpg          # 1200×1200 方形封面（JSON-LD 用；找不到 og/ 圖時的分享備援）
 │       ├── og/                   # 1200×630 社群分享預覽圖（site.jpg 全站、<slug>.jpg 單集），部署時由 make_og.py 自動產生，不進 git
 │       ├── favicon.png           # 64×64 瀏覽器圖示
@@ -93,8 +95,8 @@ content/episodes/ep1/transcript.srt
 - `tags`：3～8 個議題關鍵字標籤
 - `summary`：120～200 字摘要（顯示在單集頁與結構化資料；搜尋結果摘要另用 `seo_description`）
 - `key_takeaways`：3～5 條本集重點論述
-- `chapters`：依據 SRT 時間軸填入章節起始時間（`HH:MM:SS`）與標題
-- `links`：填入 YouTube、Apple Podcasts、Spotify 或音檔連結。填了 `youtube`（`watch?v=` 或 `youtu.be/` 網址）後，單集頁會出現「觀看本集影片」區塊（點擊縮圖才載入 YouTube）並加上 `VideoObject` 結構化資料，Google 搜尋結果比較有機會顯示影片縮圖
+- `chapters`：依據 SRT 時間軸填入章節起始時間（`HH:MM:SS`）與標題。頁面與分享圖上的「A→B」線會自動產生：略過標題以「開場」「結尾」起頭的章節後，第一章是 A、最後一章是 B，所以這兩章的標題值得取得清楚一點
+- `links`：填入 YouTube、Apple Podcasts、Spotify 或音檔連結。還沒填的平台會先連到節目頁，頁面會自動註明「本集連結還沒補上」，補上後註記就消失。填了 `youtube`（`watch?v=` 或 `youtu.be/` 網址）後，單集頁會出現「觀看本集影片」區塊（點擊縮圖才載入 YouTube）並加上 `VideoObject` 結構化資料，Google 搜尋結果比較有機會顯示影片縮圖
 - `references`（選填）：延伸閱讀與資料來源，格式為 `[{ "title": "就業服務法", "url": "https://..." }]`。節目裡引用的數字或法規可以附上出處，會顯示在單集頁的「延伸閱讀與資料來源」
 - `date_modified`（選填）：逐字稿勘誤等上架後修改時填 `YYYY-MM-DD`，sitemap 的 `lastmod` 與結構化資料的 `dateModified` 會跟著更新，提醒搜尋引擎重新抓取
 
@@ -119,7 +121,7 @@ GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完�
 
 > 小提示：每集自動生成的專屬分享頁位於 `https://sw.asdtw.org/share/<slug>/`（例如 `https://sw.asdtw.org/share/ep1/`），專為 IG 限動、Threads、LINE 與 Discord 分享設計，內含所有收聽平台按鈕、一鍵複製連結／推薦文案與社群預覽卡片（Open Graph）。
 
-> **社群分享圖會自動產生**：GitHub Actions 部署時會先執行 `scripts/make_og.py`，依 `meta.json` 為每一集產出 1200×630 分享圖（左側封面、右側單集編號、標題與主持人），再由 `build.py` 套用到單集頁、逐字稿頁與分享頁。這一步若失敗不會中斷部署，分享圖會退回方形封面。想在本機先看圖長怎樣，可執行 `python3 scripts/make_og.py ep1`，產出的圖在 `static/assets/og/`。
+> **社群分享圖會自動產生**：GitHub Actions 部署時會先執行 `scripts/make_og.py`，依 `meta.json` 為每一集產出 1200×630 分享圖（淺黃底大字標題，下方是本集的 A→B 章節線），再由 `build.py` 套用到單集頁、逐字稿頁與分享頁。這一步若失敗不會中斷部署，分享圖會退回方形封面。想在本機先看圖長怎樣，可執行 `python3 scripts/make_og.py ep1`，產出的圖在 `static/assets/og/`。
 
 ---
 
@@ -142,7 +144,7 @@ GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完�
 2. **驗證結構化資料**：使用 [Google 複合式搜尋結果測試](https://search.google.com/test/rich-results) 檢查首頁與單集頁（有 YouTube 影片的單集應偵測到影片）。
 3. **Bing Webmaster Tools**：從 Google Search Console 匯入網站，Bing 的索引也供 DuckDuckGo 與 ChatGPT 搜尋使用。
 4. **看 GSC「成效」報表**：累積幾週資料後，找曝光高但點閱率低的查詢字，回頭調整該集的 `seo_title`、`seo_description`。
-5. **更新封面與 Icon 流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）與 `og-cover.jpg`（1200px）；若更換 `brand/icon.png`，則重新產出 `apple-touch-icon.png`（180px）與 `favicon.png`（64px）。
+5. **更新封面與 Icon 流程**：若未來更換 `brand/Podcast_4000x4000.png`，可用 macOS 內建 `sips` 重新產出 `static/assets/` 內的 `cover-800.jpg`（800px）與 `og-cover.jpg`（1200px），再執行 `scripts/make_images.py`（主持人肖像的裁切座標寫在該檔的 `PORTRAITS`，構圖不同時要一併調整）；若更換 `brand/icon.png`，則重新產出 `apple-touch-icon.png`（180px）與 `favicon.png`（64px）。
 6. **新增串流平台**：目前已在 `data/site.json` 整合 SoundOn、Spotify、KKBOX、YouTube Music、YouTube 與 Discord；未來上架 Apple Podcasts 或填入 RSS Feed 後，更新 `data/site.json` 並推送即自動顯示。
 
 ---
@@ -154,7 +156,7 @@ GitHub Actions 會自動重新生成首頁、單集列表、單集專頁、完�
 | :--- | :--- | :--- |
 | 預錄純音訊替代方案 | 1.2.1 (A) | 每集提供完整分章節、附時間軸與搜尋功能之純文字逐字稿 |
 | 語意與資訊關聯 | 1.3.1 (A) | 嚴格使用 `<header>`, `<nav>`, `<main>`, `<article>`, `<footer>` 與不跳階標題 `h1`→`h2`→`h3` |
-| 色彩對比度 | 1.4.3 (AA) / 1.4.11 (AA) | 淺色與深色模式文字對比皆 > 5.7:1～17:1；輸入框與按鈕邊框 > 4.5:1 |
+| 色彩對比度 | 1.4.3 (AA) / 1.4.11 (AA) | 淺色與深色模式的內文對比皆 > 7:1，其餘文字（藍底黃字的大標）> 4.5:1；輸入框與按鈕邊框 > 7:1。色票集中在 `style.css` 開頭，奶黃、淡藍與黃底只能配深藍字、不能配白字。改了 `--yellow`、`--navy` 時，`make_images.py`、`make_og.py` 的色碼與 `build.py` 的 `theme-color` 要一起改 |
 | 縮放與重排 | 1.4.4 (AA) / 1.4.10 (AA) | 全站採用 `rem` 相對單位，支援 200% 縮放與 320px 無水平捲軸，並附字級切換按鈕 |
 | 鍵盤操作與焦點 | 2.1.1 (A) / 2.4.7 (AA) | 100% 支援純鍵盤 `Tab` 操作，並設定高對比 3px `:focus-visible` 外框 |
 | 略過重複區塊與導盲磚 | 2.4.1 (A) + 台灣標章慣例 | 頁首第一位設「跳到主要內容」連結，並設 `:::` 快速鍵 `U`（上方）、`C`（中央）、`Z`（下方）與專屬《網站導覽與無障礙宣告》頁 |

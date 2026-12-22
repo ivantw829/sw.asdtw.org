@@ -23,9 +23,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+from build import chapter_spans
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "static" / "assets" / "og"
-COVER = ROOT / "static" / "assets" / "og-cover.jpg"
+ASSETS = ROOT / "static" / "assets"
 CHROME_CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -37,123 +39,83 @@ CHROME_CANDIDATES = [
 
 W, H = 1200, 630
 
+# 與網站同一套視覺：奶黃與深藍、特粗黑體（節目名大標用襯線體）、兩位主持人的肖像、A→B 章節線
 CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&display=block');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Noto+Sans+TC:wght@700;900&family=Noto+Serif+TC:wght@900&display=block');
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { width: 1200px; height: 630px; overflow: hidden; }
 body {
-  display: flex; background: #111d3b; color: #f7f4eb;
-  font-family: "Noto Sans TC", "PingFang TC", sans-serif;
+  position: relative; background: #f3e5bd; color: #2f3a60;
+  font: 700 24px/1.5 "Noto Sans TC", "PingFang TC", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.cover { width: 630px; height: 630px; flex: none; position: relative; }
-.cover img { width: 100%; height: 100%; display: block; }
-.cover::after {  /* 封面與資訊欄交界的芥末黃細線 */
-  content: ""; position: absolute; top: 0; right: 0; width: 6px; height: 100%; background: #f5bc38;
+.num { font-family: "Archivo", sans-serif; font-weight: 800; font-stretch: 125%; }
+.host { position: absolute; bottom: 0; display: block; }
+.site .left { left: 0; width: 400px; }
+.site .right { right: 0; width: 400px; }
+.site .text { position: absolute; left: 310px; top: 44px; width: 580px; }
+.site h1 { font-family: "Noto Serif TC", "Songti TC", serif; font-size: 143px; line-height: 1.08; font-weight: 900; }
+.site h1 span { display: block; white-space: nowrap; }
+.site h1 span + span { text-align: right; }
+.site .tagline { margin-top: 14px; font-size: 36px; font-weight: 900; text-align: center; white-space: nowrap; }
+.site .url { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 26px; }
+.ep .text { position: absolute; left: 56px; top: 44px; width: 1088px; }
+.ep .show { display: flex; justify-content: space-between; font-size: 28px; font-weight: 900; }
+.ep .no { margin-top: 26px; font-size: 64px; line-height: 1; }
+.ep h1 { margin-top: 10px; font-weight: 900; line-height: 1.12; text-wrap: balance; }
+.ep .bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 226px; padding: 34px 56px 0;
+  background: #2f3a60; color: #fff;
 }
-.panel {
-  flex: 1; position: relative; padding: 52px 52px 44px 50px;
-  display: flex; flex-direction: column; overflow: hidden;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(245,188,56,.16), transparent 46%),
-    linear-gradient(160deg, #162a5c 0%, #111d3b 62%);
-}
-.watermark {
-  position: absolute; right: -36px; bottom: -92px; font: 900 360px/1 "Noto Serif TC", serif;
-  color: #f7f4eb; opacity: .05; pointer-events: none;
-}
-.kicker {
-  display: flex; align-items: center; gap: 12px;
-  font-weight: 700; font-size: 19px; letter-spacing: .16em; color: #f5bc38;
-}
-.kicker .dot { width: 8px; height: 8px; border-radius: 50%; background: #f5bc38; }
-.kicker .muted { color: #c4cbe0; letter-spacing: .08em; font-weight: 500; }
-.kicker .sep { width: 2px; height: 18px; background: rgba(196,203,224,.45); margin: 0 4px; }
-.show { margin-top: 30px; font: 900 58px/1.12 "Noto Serif TC", serif; letter-spacing: .02em; }
-.show.small { margin-top: 26px; font-size: 26px; color: #c4cbe0; font-weight: 700; letter-spacing: .06em; }
-.rule { margin: 26px 0 24px; width: 72px; height: 6px; background: #f5bc38; }
-.quote { font: 700 32px/1.45 "Noto Serif TC", serif; color: #f7f4eb; }
-.sub { margin-top: 14px; font-size: 20px; line-height: 1.6; color: #c4cbe0; font-weight: 500; }
-.ep-title { font: 900 50px/1.25 "Noto Serif TC", serif; color: #f7f4eb; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
-.ep-title.long { font-size: 42px; }
-.ep-title.xlong { font-size: 36px; }
-.hosts { margin-top: 18px; font-size: 21px; color: #c4cbe0; font-weight: 500; }
-.hosts b { color: #f7f4eb; font-weight: 700; }
-.foot { margin-top: auto; position: relative; }
-.wave { display: flex; align-items: center; gap: 5px; height: 46px; margin-bottom: 18px; }
-.wave i { display: block; width: 6px; border-radius: 3px; background: #f5bc38; }
-.wave i.dim { background: rgba(245,188,56,.35); }
-.url-row { display: flex; align-items: center; justify-content: space-between; }
-.cta {
-  display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px 10px 16px;
-  background: #f5bc38; color: #111d3b; font-weight: 900; font-size: 20px; border-radius: 999px;
-}
-.cta svg { width: 18px; height: 18px; }
-.url { font-weight: 700; font-size: 20px; letter-spacing: .04em; color: #f7f4eb; }
+.line { display: flex; align-items: center; gap: 14px; color: #eac874; }
+.line b { font-size: 60px; line-height: 1; }
+.line span { flex: 1; display: flex; gap: 5px; }
+.line i { flex: 1 1 0; height: 20px; background: #eac874; }
+.ends { display: flex; justify-content: space-between; gap: 40px; margin-top: 10px; font-size: 27px; line-height: 1.4; }
+.ends span { max-width: 520px; text-wrap: balance; }
+.ends span + span { text-align: right; }
 """
-
-# 固定的波形高度（看起來像音訊波形，又不會每次產生都不同）
-WAVE = [10, 18, 30, 22, 40, 34, 46, 28, 16, 24, 38, 44, 30, 20, 12, 22, 36, 42, 26, 14,
-        20, 32, 40, 30, 18, 10, 16, 28, 36, 24, 14, 8, 12, 20, 14, 8]
-PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l15 8-15 8z" fill="#111d3b"/></svg>'
 
 
 def esc(s: str) -> str:
     return html.escape(s, quote=True)
 
 
-def wave_html(played_ratio: float) -> str:
-    cut = int(len(WAVE) * played_ratio)
-    bars = "".join(
-        f'<i style="height:{h}px"{"" if i < cut else " class=dim"}></i>' for i, h in enumerate(WAVE)
-    )
-    return f'<div class="wave">{bars}</div>'
-
-
-def page(panel: str, cover_uri: str) -> str:
+def page(kind: str, content: str) -> str:
     return f"""<!DOCTYPE html><html lang="zh-Hant-TW"><head><meta charset="utf-8">
-<style>{CSS}</style></head><body>
-<div class="cover"><img src="{cover_uri}" alt=""></div>
-<div class="panel"><div class="watermark">論</div>{panel}</div>
-</body></html>"""
+<style>{CSS}</style></head><body class="{kind}">{content}</body></html>"""
 
 
-def site_panel(site: dict) -> str:
-    hosts = " × ".join(h["name"] for h in site["hosts"])
+def site_card(site: dict) -> str:
+    name = site["site_name"]
+    cut = name.find("的") if "的" in name else len(name)
     return f"""
-<div class="kicker"><span class="dot"></span>PODCAST<span class="sep"></span><span class="muted">{esc(hosts)}</span></div>
-<h1 class="show">{esc(site['site_name'])}</h1>
-<div class="rule"></div>
-<p class="quote">{esc(site['tagline'])}</p>
-<p class="sub">把「從 A 想到 B」的過程完整說清楚，<br>帶給你不一樣的觀點。</p>
-<div class="foot">
-  {wave_html(0.42)}
-  <div class="url-row">
-    <span class="cta">{PLAY_SVG}立即收聽</span>
-    <span class="url">{esc(site['domain'])}</span>
-  </div>
-</div>"""
+<img class="host left" src="{(ASSETS / 'host-mawei.png').as_uri()}" alt="">
+<img class="host right" src="{(ASSETS / 'host-yifan.png').as_uri()}" alt="">
+<div class="text">
+  <h1><span>{esc(name[:cut])}</span><span>{esc(name[cut:])}</span></h1>
+  <p class="tagline">{esc(site['tagline'])}</p>
+</div>
+<p class="url">{esc(site['domain'])}</p>"""
 
 
-def episode_panel(site: dict, ep: dict) -> str:
-    date = ep.get("date_published", "").replace("-", ".")
-    meta = "　".join(x for x in [date, ep.get("duration", "")] if x)
+def episode_card(site: dict, ep: dict) -> str:
     title = ep["title"]
-    long_cls = " xlong" if len(title) > 24 else (" long" if len(title) > 14 else "")
-    hosts = " × ".join(ep.get("hosts") or [h["name"] for h in site["hosts"]])
+    size = 128 if len(title) <= 8 else 104 if len(title) <= 10 else 80 if len(title) <= 26 else 64
+    spans = [ch for ch in chapter_spans(ep) if not ch["title"].startswith(("開場", "結尾"))]
+    line = ""
+    if len(spans) >= 2:
+        segments = "".join(f'<i style="flex-grow:{ch["length"]}"></i>' for ch in spans)
+        line = f"""
+  <div class="line"><b class="num">A</b><span>{segments}</span><b class="num">B</b></div>
+  <p class="ends"><span>{esc(spans[0]['title'])}</span><span>{esc(spans[-1]['title'])}</span></p>"""
     return f"""
-<div class="kicker"><span class="dot"></span>{esc(ep['number'])}<span class="sep"></span><span class="muted">{esc(meta)}</span></div>
-<p class="show small">{esc(site['site_name'])}</p>
-<div class="rule"></div>
-<h1 class="ep-title{long_cls}">{esc(title)}</h1>
-<p class="hosts">主持　<b>{esc(hosts)}</b></p>
-<div class="foot">
-  {wave_html(0.3)}
-  <div class="url-row">
-    <span class="cta">{PLAY_SVG}收聽本集</span>
-    <span class="url">{esc(site['domain'])}</span>
-  </div>
-</div>"""
+<div class="text">
+  <p class="show"><span>{esc(site['site_name'])}</span><span>{esc(site['domain'])}</span></p>
+  <p class="num no">{esc(ep['number'])}</p>
+  <h1 style="font-size:{size}px">{esc(title)}</h1>
+</div>
+<div class="bar">{line}</div>"""
 
 
 def find_chrome() -> str:
@@ -213,15 +175,14 @@ def main(argv: list[str]) -> None:
     ]
     only = set(argv)
     chrome = find_chrome()
-    cover_uri = COVER.as_uri()
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         if not only:
-            render(chrome, page(site_panel(site), cover_uri), OUT_DIR / "site.jpg", tmp)
+            render(chrome, page("site", site_card(site)), OUT_DIR / "site.jpg", tmp)
         for ep in episodes:
             if only and ep["slug"] not in only:
                 continue
-            render(chrome, page(episode_panel(site, ep), cover_uri), OUT_DIR / f"{ep['slug']}.jpg", tmp)
+            render(chrome, page("ep", episode_card(site, ep)), OUT_DIR / f"{ep['slug']}.jpg", tmp)
 
 
 if __name__ == "__main__":

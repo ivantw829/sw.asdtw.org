@@ -25,82 +25,151 @@
     }
   }
 
+  const mq = function (query) {
+    return window.matchMedia ? window.matchMedia(query) : { matches: false };
+  };
+
+  function onChange(list, fn) {
+    if (list.addEventListener) list.addEventListener("change", fn);
+    else if (list.addListener) list.addListener(fn);
+  }
+
   /* ------------------------------------------------------------------
-   * 0. 手機版收合面板與回到頂端
-   *    - 顯示設定：桌機（≥ 48rem）直接展開，手機收合；點面板外或按 Esc 收起
-   *    - 逐字稿章節目錄：桌機（≥ 60rem）展開成側欄，手機收合；點章節後收起
+   * 0. 頁首「Aa」面板、章節目錄與章節線
    * ------------------------------------------------------------------ */
-  function bindResponsiveDetails(details, query) {
-    if (!details || !window.matchMedia) return;
-    const mq = window.matchMedia(query);
-    function sync() {
-      details.open = mq.matches;
-    }
-    sync();
-    if (typeof mq.addEventListener === "function") {
-      mq.addEventListener("change", sync);
-    } else if (typeof mq.addListener === "function") {
-      mq.addListener(sync);
-    }
-    return mq;
-  }
-
-  const a11yPanel = document.querySelector(".a11y-panel");
-  const a11yMq = bindResponsiveDetails(a11yPanel, "(min-width: 48rem)");
-  if (a11yPanel && a11yMq) {
+  // 點面板外或按 Esc 收起
+  const displayPanel = document.querySelector(".display");
+  if (displayPanel) {
     document.addEventListener("click", function (event) {
-      if (!a11yMq.matches && a11yPanel.open && !a11yPanel.contains(event.target)) {
-        a11yPanel.open = false;
+      if (displayPanel.open && !displayPanel.contains(event.target)) displayPanel.open = false;
+    });
+    displayPanel.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && displayPanel.open) {
+        displayPanel.open = false;
+        displayPanel.querySelector("summary").focus();
       }
     });
-    a11yPanel.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && !a11yMq.matches && a11yPanel.open) {
-        a11yPanel.open = false;
-        const summary = a11yPanel.querySelector("summary");
-        if (summary) summary.focus();
-      }
+    displayPanel.addEventListener("focusout", function (event) {
+      if (event.relatedTarget && !displayPanel.contains(event.relatedTarget)) displayPanel.open = false;
     });
   }
 
+  // 逐字稿章節目錄：桌機（≥ 60rem）展開成側欄，手機收合在頂端；點章節後收起
   const tocDetails = document.querySelector("[data-toc-details]");
-  const tocMq = bindResponsiveDetails(tocDetails, "(min-width: 60rem)");
-  if (tocDetails && tocMq) {
-    tocDetails.addEventListener("click", function (event) {
-      if (!tocMq.matches && event.target.closest && event.target.closest("a")) {
-        tocDetails.open = false;
-      }
-    });
+  const wide = mq("(min-width: 60rem)");
+  const stickyControls = document.querySelector(".transcript-controls");
+
+  // 錨點跳轉時，扣掉黏在上方的目錄列與搜尋列高度
+  function updateStickyOffset() {
+    if (!stickyControls) return;
+    const summary = tocDetails && !wide.matches ? tocDetails.querySelector("summary") : null;
+    const bar = summary ? summary.offsetHeight + 2 : 0;
+    stickyControls.style.top = bar ? bar + "px" : "";
+    root.style.setProperty("--sticky-offset", bar + stickyControls.offsetHeight + "px");
   }
 
-  // 讓章節錨點跳轉時不被黏在上方的搜尋列遮住
-  const stickyControls = document.querySelector(".transcript-controls");
-  function updateStickyOffset() {
-    if (stickyControls) {
-      root.style.setProperty("--sticky-offset", stickyControls.offsetHeight + "px");
-    }
+  if (tocDetails) {
+    const syncToc = function () {
+      tocDetails.open = wide.matches;
+      updateStickyOffset();
+    };
+    syncToc();
+    onChange(wide, syncToc);
+    tocDetails.addEventListener("click", function (event) {
+      if (!wide.matches && event.target.closest("a")) tocDetails.open = false;
+    });
+    tocDetails.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !wide.matches && tocDetails.open) {
+        tocDetails.open = false;
+        tocDetails.querySelector("summary").focus();
+      }
+    });
   }
   updateStickyOffset();
   window.addEventListener("resize", updateStickyOffset);
 
-  // 手機版主導覽為單行橫向捲動：右側還有項目時加上淡出提示，並把目前頁面捲進可視範圍
-  const mainNav = document.querySelector(".main-nav");
-  if (mainNav) {
-    function updateNavHint() {
-      const more = mainNav.scrollLeft + mainNav.clientWidth < mainNav.scrollWidth - 4;
-      if (more) mainNav.setAttribute("data-more", "true");
-      else mainNav.removeAttribute("data-more");
-    }
-    const currentNavLink = mainNav.querySelector("[aria-current]");
-    if (currentNavLink && mainNav.scrollWidth > mainNav.clientWidth) {
-      mainNav.scrollLeft = Math.max(
-        0,
-        currentNavLink.offsetLeft - (mainNav.clientWidth - currentNavLink.offsetWidth) / 2
-      );
-    }
-    updateNavHint();
-    mainNav.addEventListener("scroll", updateNavHint, { passive: true });
-    window.addEventListener("resize", updateNavHint);
+  // 從外部連到段落或章節時，網頁字型載入會改變上方文字的高度；
+  // 字型就緒後，若使用者還沒自己捲動，就重新對準目標一次
+  if (stickyControls && window.location.hash && document.fonts && document.fonts.ready) {
+    let moved = false;
+    ["wheel", "touchstart", "keydown", "pointerdown"].forEach(function (type) {
+      window.addEventListener(type, function () { moved = true; }, { once: true, passive: true });
+    });
+    window.addEventListener("load", function () {
+      document.fonts.ready.then(function () {
+        const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+        if (target && !moved) target.scrollIntoView({ behavior: "instant" });
+      });
+    });
   }
+
+  // 逐字稿：標示目前讀到哪一章
+  const tocNow = document.querySelector("[data-toc-now]");
+  const readingChapters = Array.from(document.querySelectorAll(".transcript-chapter"));
+  if (tocDetails && readingChapters.length) {
+    const tocNav = tocDetails.querySelector("nav");
+    const total = tocNow ? tocNow.textContent : "";
+    let currentId = "";
+    let queued = false;
+    const updateCurrentChapter = function () {
+      queued = false;
+      const line = (stickyControls ? stickyControls.getBoundingClientRect().bottom : 0) + 48;
+      let active = "";
+      readingChapters.forEach(function (ch) {
+        if (!ch.hidden && ch.getBoundingClientRect().top <= line) active = ch.id;
+      });
+      if (active === currentId) return;
+      currentId = active;
+      tocDetails.querySelectorAll("[aria-current]").forEach(function (a) {
+        a.removeAttribute("aria-current");
+      });
+      const link = active && tocDetails.querySelector('a[href="#' + active + '"]');
+      if (!link) {
+        if (tocNow) tocNow.textContent = total;
+        return;
+      }
+      link.setAttribute("aria-current", "location");
+      if (tocNow) tocNow.textContent = wide.matches ? total : link.lastElementChild.textContent;
+      // 只捲動目錄本身，不動到頁面
+      const box = tocNav.getBoundingClientRect();
+      const row = link.getBoundingClientRect();
+      if (row.top < box.top || row.bottom > box.bottom) {
+        tocNav.scrollTop += row.top - box.top - box.height / 3;
+      }
+    };
+    const queueCurrentChapter = function () {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(updateCurrentChapter);
+    };
+    window.addEventListener("scroll", queueCurrentChapter, { passive: true });
+    window.addEventListener("resize", queueCurrentChapter);
+    updateCurrentChapter();
+  }
+
+  // 單集頁：指到或聚焦某一章時，A→B 線上對應的一段亮起
+  document.querySelectorAll("[data-ab]").forEach(function (box) {
+    const list = box.querySelector(".stops");
+    if (!list) return;
+    function trace(event) {
+      const li = event.target.closest("li[data-ch]");
+      const id = li ? li.getAttribute("data-ch") : "";
+      let found = false;
+      box.querySelectorAll(".ab-line i").forEach(function (seg) {
+        const on = seg.getAttribute("data-ch") === id;
+        seg.classList.toggle("is-on", on);
+        found = found || on;
+      });
+      box.classList.toggle("is-tracing", found);
+    }
+    function clear() {
+      box.classList.remove("is-tracing");
+    }
+    list.addEventListener("pointerover", trace);
+    list.addEventListener("focusin", trace);
+    list.addEventListener("pointerleave", clear);
+    list.addEventListener("focusout", clear);
+  });
 
   const backToTop = document.querySelector("[data-back-to-top]");
   if (backToTop) {
@@ -192,7 +261,7 @@
     toggleTimeBtn.addEventListener("click", function () {
       const hidden = transcriptContainer.classList.toggle("hide-timestamps");
       toggleTimeBtn.setAttribute("aria-pressed", hidden ? "true" : "false");
-      toggleTimeBtn.textContent = hidden ? "顯示時間軸" : "隱藏時間軸";
+      toggleTimeBtn.textContent = hidden ? "顯示時間" : "隱藏時間";
     });
   }
 
@@ -267,6 +336,12 @@
             : "找不到包含「" + query + "」的逐字稿段落。";
       }
       updateStickyOffset();
+      // 在長文中段搜尋時，把畫面帶回第一筆結果，而不是停在篩選後的隨機位置
+      if (stickyControls) {
+        const gap =
+          transcriptContainer.getBoundingClientRect().top - stickyControls.getBoundingClientRect().bottom;
+        if (gap < 0) window.scrollBy({ top: gap, behavior: "instant" });
+      }
     }
 
     // 注音、倉頡等輸入法選字期間不篩選，選定後才搜尋；
